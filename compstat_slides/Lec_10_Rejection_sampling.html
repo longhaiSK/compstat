@@ -10,7 +10,7 @@
   <meta name="generator" content="quarto-1.9.37">
 
   <meta name="author" content="Longhai Li">
-  <meta name="dcterms.date" content="2026-11-24">
+  <meta name="dcterms.date" content="2026-11-30">
   <title>rejection-slides</title>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -227,7 +227,7 @@ Longhai Li
 </div>
 </div>
 
-  <p class="date">2026-11-24</p>
+  <p class="date">2026-11-30</p>
 </section>
 <section>
 <section id="motivation" class="title-slide slide level1 center">
@@ -236,156 +236,772 @@ Longhai Li
 </section>
 <section id="review-monte-carlo-integration" class="slide level2">
 <h2>Review: Monte Carlo Integration</h2>
-<p>To compute <span class="math display">I = \int a(\theta)\,f(\theta)\,d\theta = E_f\big[a(\theta)\big], \qquad \theta\sim f(\theta)</span></p>
-<p>draw <span class="math inline">\theta_1,\ldots,\theta_N \overset{iid}{\sim} f</span> and use <span class="math display">\hat I = \frac1N\sum_{i=1}^N a(\theta_i)</span></p>
-<p><strong>The catch</strong>: we need to draw from <span class="math inline">f</span>. For standard distributions R has <code>rnorm</code>, <code>rgamma</code>, etc. For a posterior <span class="math inline">f(\theta)\propto L(\theta)\pi(\theta)</span> we typically know <span class="math inline">f</span> only up to a normalizing constant and there is no built-in sampler.</p>
-<p><strong>Rejection sampling</strong> produces exact iid draws from <span class="math inline">f</span> using draws from an easier distribution <span class="math inline">g</span>.</p>
-</section>
-<section id="the-envelope" class="slide level2">
-<h2>The Envelope</h2>
-<p>Suppose we can find a function <span class="math inline">g(x)</span> such that</p>
+<p>Monte Carlo integration estimates <span class="math display">E_f[a(\theta)] = \int a(\theta)\,f(\theta)\,d\theta
+\qquad\text{from iid draws}\qquad \theta_1,\ldots,\theta_n \sim f</span></p>
+<p><strong>The catch</strong> is the sampling step itself:</p>
 <ul>
-<li><span class="math inline">g(x)\ge f(x)</span> for all <span class="math inline">x</span> (an <strong>envelope</strong> of <span class="math inline">f</span>), and</li>
-<li>we can sample from the density <span class="math inline">g(x)\big/\!\int g(x)\,dx</span></li>
+<li>R has built-in samplers for standard families</li>
+<li>a posterior <span class="math inline">f(\theta)\propto L(\theta)\pi(\theta)</span> is typically known only up to a constant, and there is no generic way to draw from it directly</li>
 </ul>
-<p>Neither <span class="math inline">f</span> nor <span class="math inline">g</span> needs to be normalized: <span class="math inline">f</span> may be an unnormalized posterior and <span class="math inline">g</span> a scaled density <span class="math inline">M\,g_0(x)</span>.</p>
-<p><strong>Overall acceptance rate</strong> <span class="math display">\frac{\int_{-\infty}^{\infty} f(x)\,dx}{\int_{-\infty}^{\infty} g(x)\,dx} = \frac{\text{area under } f}{\text{area under } g}</span></p>
-<p>A tight envelope wastes few draws; a loose one wastes many.</p>
-</section>
-<section id="the-envelope-continued" class="slide level2">
-<h2>The Envelope (Continued)</h2>
-
-<img data-src="Lec_10_Rejection_sampling_files/figure-revealjs/unnamed-chunk-2-1.png" class="quarto-figure quarto-figure-center r-stretch" width="864"><p>At each <span class="math inline">x</span>, the ratio <span class="math inline">r = f(x)/g(x)\in[0,1]</span> is the fraction of the green segment lying under <span class="math inline">f</span>; a proposal at <span class="math inline">x</span> is kept with probability <span class="math inline">r</span>.</p>
+<p><strong>Rejection sampling</strong> produces <em>exact</em> iid draws from <span class="math inline">f</span> using draws from an easier distribution <span class="math inline">g</span>: <em>reject, reweight, repeat</em>.</p>
+<style>
+.reveal .fullcode pre, .reveal .fullcode pre code { max-height: none; }
+</style>
 </section></section>
 <section>
-<section id="the-algorithm" class="title-slide slide level1 center">
-<h1>2. The Algorithm</h1>
+<section id="the-envelope-and-the-algorithm" class="title-slide slide level1 center">
+<h1>2. The Envelope and the Algorithm</h1>
 
 </section>
-<section id="rejection-sampling" class="slide level2">
-<h2>Rejection Sampling</h2>
-<p><strong>Input</strong>: target <span class="math inline">f</span>, envelope <span class="math inline">g\ge f</span> with a sampler for <span class="math inline">g(x)\big/\!\int g(x)\,dx</span>.</p>
-<p>For <span class="math inline">i = 1,\ldots,n</span>, repeat until acceptance:</p>
-<ol type="1">
-<li>Draw <span class="math inline">x\sim g(x)\big/\!\int g(x)\,dx</span></li>
-<li>Compute <span class="math inline">r = f(x)/g(x)</span></li>
-<li>Draw <span class="math inline">U\sim\text{Unif}(0,1)</span></li>
-<li>If <span class="math inline">U &lt; r</span>, accept: set <span class="math inline">x_i = x</span>; otherwise return to step 1</li>
-</ol>
-<p>Output: <span class="math inline">x_1,\ldots,x_n \overset{iid}{\sim} f(x)\big/\!\int f(x)\,dx</span>.</p>
+<section id="the-envelope-condition" class="slide level2">
+<h2>The Envelope Condition</h2>
+<p>Suppose we can find a function <span class="math inline">g(x)</span> such that</p>
 <ul>
-<li>The number of proposals per accepted draw is Geometric with mean <span class="math inline">\int g(x)\,dx\big/\!\int f(x)\,dx</span></li>
-<li>Only ratios <span class="math inline">f/g</span> are needed, so unknown normalizing constants cancel as long as <span class="math inline">g\ge f</span> holds for the versions used</li>
+<li><span class="math inline">g(x)\ge f(x)</span> for every <span class="math inline">x</span> (an <strong>envelope</strong> of <span class="math inline">f</span>), and</li>
+<li>we can sample from the normalized density <span class="math inline">g(x)/A_g</span>, where <span class="math inline">A_g=\int g(x)\,dx</span></li>
+</ul>
+<p>Neither <span class="math inline">f</span> nor <span class="math inline">g</span> needs to be normalized:</p>
+<ul>
+<li><span class="math inline">f</span> may be an unnormalized posterior with unknown area <span class="math inline">A_f=\int f(x)\,dx</span></li>
+<li><span class="math inline">g</span> may be a scaled density <span class="math inline">M\,g_0(x)</span> for a sampler <span class="math inline">g_0</span> we already have</li>
+</ul>
+<p>The acceptance rate will turn out to be <span class="math inline">A_f/A_g</span>. The design problem is to find a <span class="math inline">g</span> that is both <strong>easy to sample</strong> and <strong>close to</strong> <span class="math inline">f</span>.</p>
+</section>
+<section id="uniform-points-under-a-curve" class="slide level2">
+<h2>Uniform Points Under a Curve</h2>
+<p>For <span class="math inline">h\ge0</span> with finite area <span class="math inline">A_h=\int h(x)\,dx</span>, the region under its graph is <span class="math display">S_h=\{(x,v): 0&lt;v&lt;h(x)\}</span></p>
+<p>A point <span class="math inline">(X,V)</span> <strong>uniform on <span class="math inline">S_h</span></strong> has joint density <span class="math inline">1/A_h</span> on <span class="math inline">S_h</span> and <span class="math inline">0</span> elsewhere.</p>
+<p><strong>Theorem (uniform under a curve).</strong> Let <span class="math inline">h\ge0</span> with <span class="math inline">0&lt;A_h&lt;\infty</span>.</p>
+<ol type="a">
+<li><p>If <span class="math inline">(X,V)</span> is uniform on <span class="math inline">S_h</span>, then the marginal density of <span class="math inline">X</span> is <span class="math inline">h(x)/A_h</span>.</p></li>
+<li><p>Conversely, if <span class="math inline">X</span> has density <span class="math inline">h(x)/A_h</span> and, given <span class="math inline">X</span>, <span class="math inline">V\sim\text{Unif}(0,h(X))</span>, then <span class="math inline">(X,V)</span> is uniform on <span class="math inline">S_h</span>.</p></li>
+</ol>
+</section>
+<section id="proof-of-the-theorem" class="slide level2">
+<h2>Proof of the Theorem</h2>
+<p><strong>(a)</strong> Integrate the joint density over <span class="math inline">v</span>. For fixed <span class="math inline">x</span>, the point <span class="math inline">(x,v)</span> lies in <span class="math inline">S_h</span> exactly when <span class="math inline">0&lt;v&lt;h(x)</span>, so <span class="math display">p_X(x)=\int_0^{h(x)}\frac{1}{A_h}\,dv=\frac{h(x)}{A_h}</span></p>
+<p><strong>(b)</strong> The joint density is the marginal of <span class="math inline">X</span> times the conditional of <span class="math inline">V</span> given <span class="math inline">X</span>: <span class="math display">p(x,v)=\frac{h(x)}{A_h}\cdot\frac{1}{h(x)}\,\mathbf{1}\{0&lt;v&lt;h(x)\}=\frac{1}{A_h}\,\mathbf{1}\{(x,v)\in S_h\}</span></p>
+<p>which is the uniform density on <span class="math inline">S_h</span>. <span class="math inline">\blacksquare</span></p>
+<ul>
+<li>(a): the density of <span class="math inline">X</span> at <span class="math inline">x</span> is proportional to the <strong>height</strong> of the region at <span class="math inline">x</span>; a tall column holds more points</li>
+<li>(b): a way to fill <span class="math inline">S_h</span> uniformly using a sampler for <span class="math inline">h/A_h</span></li>
 </ul>
 </section>
-<section id="alternative-description-points-under-a-curve" class="slide level2 smaller">
-<h2>Alternative Description: Points Under a Curve</h2>
-<p>Repeat until acceptance:</p>
-<ol type="1">
-<li>Draw <span class="math inline">x\sim g</span></li>
-<li>Draw <span class="math inline">V\sim\text{Unif}\big(0,\,g(x)\big)</span>, i.e.&nbsp;<span class="math inline">V = U\cdot g(x)</span> with <span class="math inline">U\sim\text{Unif}(0,1)</span></li>
-<li>If <span class="math inline">V &lt; f(x)</span>, accept <span class="math inline">x</span>; otherwise go back to 1</li>
-</ol>
-<p>This is the same algorithm, since <span class="math inline">V = U g(x) &lt; f(x) \iff U &lt; f(x)/g(x)</span>.</p>
-<p><strong>Why it works.</strong> Steps 1–2 produce a point uniformly distributed in the region under <span class="math inline">g</span>: <span class="math display">(X,V)\sim\text{Unif}(G), \qquad G = \{(x,v): 0&lt;v&lt;g(x)\}</span></p>
-<p>Step 3 keeps the point only if it also lies in the region under <span class="math inline">f</span>: <span class="math display">F = \{(x,v): 0&lt;v&lt;f(x)\}\subset G</span></p>
-<p>A uniform point on <span class="math inline">G</span>, conditioned on lying in <span class="math inline">F</span>, is uniform on <span class="math inline">F</span>. The <span class="math inline">x</span>-coordinate of a uniform point on <span class="math inline">F</span> has density proportional to the height <span class="math inline">f(x)</span>. <span class="math inline">\blacksquare</span></p>
-</section>
-<section id="alternative-description-continued" class="slide level2">
-<h2>Alternative Description (Continued)</h2>
+<section id="illustration-of-the-theorem" class="slide level2">
+<h2>Illustration of the Theorem</h2>
 
-<img data-src="Lec_10_Rejection_sampling_files/figure-revealjs/unnamed-chunk-3-1.png" class="quarto-figure quarto-figure-center r-stretch" width="864"><p>Points are uniform under <span class="math inline">g</span> (all markers); the accepted ones (red) are uniform under <span class="math inline">f</span>, and their <span class="math inline">x</span>-coordinates are draws from <span class="math inline">f</span>.</p>
+<img data-src="Lec_10_Rejection_sampling_files/figure-revealjs/unnamed-chunk-2-1.png" class="quarto-figure quarto-figure-center r-stretch" style="width:100.0%"><p><span class="math inline">g(x)=e^{1/2-|x|}</span>, with area <span class="math inline">A_g=2e^{1/2}</span>.</p>
+<ul>
+<li><strong>Left:</strong> uniform points in a box, kept if under <span class="math inline">g</span>, so uniform on <span class="math inline">S_g</span></li>
+<li><strong>Middle:</strong> the histogram of their <span class="math inline">x</span>-coordinates matches <span class="math inline">g(x)/A_g</span>, as in (a)</li>
+<li><strong>Right:</strong> <span class="math inline">X\sim g/A_g</span>, then <span class="math inline">V\sim\text{Unif}(0,g(X))</span>, as in (b); they fill <span class="math inline">S_g</span> in the same way</li>
+</ul>
 </section>
-<section id="proof-via-the-distribution-function" class="slide level2">
-<h2>Proof via the Distribution Function</h2>
-<p>For any <span class="math inline">t</span>, <span class="math display">
-\begin{aligned}
-P(X\le t\mid \text{accept})
-&amp;= \frac{P(X\le t,\ U&lt;f(X)/g(X))}{P(U&lt;f(X)/g(X))} \\[4pt]
-&amp;= \frac{\displaystyle\int_{-\infty}^t \frac{f(x)}{g(x)}\cdot\frac{g(x)}{\int g(x)\,dx}\,dx}
-        {\displaystyle\int_{-\infty}^{\infty} \frac{f(x)}{g(x)}\cdot\frac{g(x)}{\int g(x)\,dx}\,dx}
-= \frac{\int_{-\infty}^t f(x)\,dx}{\int_{-\infty}^{\infty} f(x)\,dx}
-\end{aligned}
-</span></p>
-<p>which is the distribution function of the normalized <span class="math inline">f</span>. The denominator, <span class="math inline">P(\text{accept}) = \int f(x)\,dx\big/\!\int g(x)\,dx</span>, is the acceptance rate stated earlier.</p>
-</section>
-<section id="example-1-a-uniform-target" class="slide level2 smaller">
-<h2>Example 1: A Uniform Target</h2>
-<p><span class="math display">f(x) = 2\,I\big(0\le x\le\tfrac12\big), \qquad g(x) = 2\,I(0\le x\le1)</span></p>
-<p>Steps:</p>
+<section id="the-algorithm-in-two-forms" class="slide level2 smaller">
+<h2>The Algorithm in Two Forms</h2>
+<div class="columns">
+<div class="column" style="width:50%;">
+<p><strong>Form 1 (ratio form).</strong> Repeat until acceptance:</p>
 <ol type="1">
-<li><span class="math inline">X\sim\text{Unif}(0,1)</span> (the density <span class="math inline">g(x)\big/\!\int g(x)\,dx</span>)</li>
-<li><span class="math inline">U\sim\text{Unif}(0,1)</span></li>
-<li><span class="math inline">r = f(X)/g(X) = \begin{cases}1, &amp; X\le\tfrac12\\ 0, &amp; X&gt;\tfrac12\end{cases}</span>; accept if <span class="math inline">U&lt;r</span></li>
+<li>Draw <span class="math inline">X\sim g(x)/A_g</span></li>
+<li>Draw <span class="math inline">U\sim\text{Unif}(0,1)</span></li>
+<li>If <span class="math inline">U&lt;f(X)/g(X)</span>, accept <span class="math inline">X</span>; otherwise return to step 1</li>
 </ol>
-<p>Since <span class="math inline">r\in\{0,1\}</span>, step 3 reduces to: <strong>accept if <span class="math inline">X\le\tfrac12</span>, otherwise redraw</strong>. The accepted draws are <span class="math inline">\text{Unif}(0,\tfrac12)</span>, as they should be.</p>
-<p>Acceptance rate: <span class="math inline">\dfrac{\int f(x)\,dx}{\int g(x)\,dx} = \dfrac{1}{2}</span>.</p>
-<p>A looser envelope, e.g.&nbsp;<span class="math inline">g_2(x) = 2\,I(0\le x\le 2)</span>, still works but accepts only <span class="math inline">1/4</span> of the proposals.</p>
+</div><div class="column" style="width:50%;">
+<p><strong>Form 2 (geometric form).</strong> Repeat until acceptance:</p>
+<ol type="1">
+<li>Draw <span class="math inline">X\sim g(x)/A_g</span></li>
+<li>Draw <span class="math inline">V\sim\text{Unif}(0,g(X))</span>, e.g.&nbsp;<span class="math inline">V=U\,g(X)</span></li>
+<li>If <span class="math inline">V&lt;f(X)</span>, i.e.&nbsp;<span class="math inline">(X,V)\in S_f</span>, accept <span class="math inline">X</span>; otherwise return to step 1</li>
+</ol>
+</div></div>
+<p>The two forms are the same algorithm, since with <span class="math inline">V=U\,g(X)</span>, <span class="math display">V&lt;f(X)\iff U&lt;\frac{f(X)}{g(X)}</span></p>
+<ul>
+<li>Form 1 is how the sampler is usually coded; Form 2 explains why it works</li>
+<li>Both evaluate <span class="math inline">f</span> and <span class="math inline">g</span> only at the proposed point, so unknown normalizing constants do not matter, as long as the functions <em>actually used</em> satisfy <span class="math inline">g\ge f</span></li>
+</ul>
 </section>
-<section id="example-1-continued" class="slide level2">
-<h2>Example 1 (Continued)</h2>
+<section id="why-the-retained-points-have-density-f" class="slide level2">
+<h2>Why the Retained Points Have Density <span class="math inline">f</span></h2>
+<p>By part (b), steps 1–2 of Form 2 make <span class="math inline">(X,V)</span> uniform on <span class="math inline">S_g</span>. Since <span class="math inline">g\ge f</span>, <span class="math inline">S_f\subset S_g</span>, and step 3 keeps the point only when it lands in <span class="math inline">S_f</span>. So for any set <span class="math inline">B\subseteq S_f</span>, <span class="math display">P\{(X,V)\in B\mid\text{accept}\}
+=\frac{P\{(X,V)\in B\}}{P\{(X,V)\in S_f\}}
+=\frac{\text{area}(B)/A_g}{A_f/A_g}
+=\frac{\text{area}(B)}{A_f}</span></p>
+<p>So a retained <span class="math inline">(X,V)</span> is <strong>uniform on <span class="math inline">S_f</span></strong>. By part (a) with <span class="math inline">h=f</span>, the retained <span class="math inline">X</span> has density <span class="math inline">f(x)/A_f</span>. The draw is <strong>exact</strong>, not approximate. <span class="math inline">\blacksquare</span></p>
+<p><strong>The cost.</strong> Each proposal is accepted with probability <span class="math display">P(\text{accept})=P\{(X,V)\in S_f\}=\frac{A_f}{A_g}</span></p>
+<p>Proposals are independent, so the number needed per accepted draw is geometric with mean <span class="math inline">A_g/A_f</span>.</p>
+</section>
+<section id="the-whole-picture" class="slide level2">
+<h2>The Whole Picture</h2>
 
-<img data-src="Lec_10_Rejection_sampling_files/figure-revealjs/unnamed-chunk-4-1.png" class="quarto-figure quarto-figure-center r-stretch" width="864"></section>
-<section id="example-2-normal-from-a-double-exponential-envelope" class="slide level2">
-<h2>Example 2: Normal from a Double Exponential Envelope</h2>
-<p>Target <span class="math inline">f(x) = e^{-x^2/2}</span> (unnormalized <span class="math inline">N(0,1)</span>). Proposal density <span class="math inline">g_0(x) = \tfrac12 e^{-|x|}</span> (Laplace), easy to sample by inversion. Since <span class="math inline">e^{-x^2/2}\le e^{1/2 - |x|}</span> (equality at <span class="math inline">|x|=1</span>), the envelope <span class="math display">g(x) = 2e^{1/2}\,g_0(x) = e^{1/2-|x|} \ \ge\ f(x)</span></p>
-<p>works, with acceptance rate <span class="math inline">\int f(x)\,dx\big/\!\int g(x)\,dx = \sqrt{2\pi}\big/(2e^{1/2}) \approx 0.76</span>.</p>
+<img data-src="Lec_10_Rejection_sampling_files/figure-revealjs/unnamed-chunk-3-1.png" class="quarto-figure quarto-figure-center r-stretch" style="width:100.0%"><p>Target <span class="math inline">f(x)=e^{-x^2/2}</span> under the Laplace envelope <span class="math inline">g(x)=e^{1/2-|x|}</span>. The accepted points (red) are uniform under <span class="math inline">f</span>. Here <span class="math inline">A_f=\sqrt{2\pi}\approx2.507</span> and <span class="math inline">A_g=2e^{1/2}\approx3.297</span>, so about <span class="math inline">76\%</span> of proposals are accepted.</p>
+</section></section>
+<section>
+<section id="example-1-normal-from-a-laplace-envelope" class="title-slide slide level1 center">
+<h1>3. Example 1: Normal from a Laplace Envelope</h1>
+
+</section>
+<section id="target-and-envelope" class="slide level2">
+<h2>Target and Envelope</h2>
+<p><strong>Target:</strong> the unnormalized standard normal density <span class="math inline">f(x)=e^{-x^2/2}</span>, with <span class="math inline">A_f=\sqrt{2\pi}</span>.</p>
+<p><strong>Envelope:</strong> a scaled Laplace (double-exponential) density <span class="math display">g(x)=e^{1/2-|x|}=2e^{1/2}\,g_0(x),\qquad g_0(x)=\tfrac12e^{-|x|},\qquad A_g=2e^{1/2}</span></p>
+<p><span class="math inline">g_0</span> is the standard Laplace density, sampled by inversion.</p>
+<p><strong><span class="math inline">g\ge f</span> for every <span class="math inline">x</span>:</strong> <span class="math display">\log g(x)-\log f(x)=\tfrac12-|x|+\tfrac{x^2}{2}=\tfrac12\big(|x|-1\big)^2\ge0,</span> with equality at <span class="math inline">|x|=1</span>. The constant <span class="math inline">e^{1/2}</span> is the smallest that works: with <span class="math inline">e^{a-|x|}</span> the gap at <span class="math inline">|x|=1</span> is <span class="math inline">a-\tfrac12&lt;0</span> when <span class="math inline">a&lt;\tfrac12</span>. <span class="math inline">\blacksquare</span></p>
+<p><strong>Exact acceptance rate:</strong> <span class="math display">P(\text{accept})=\frac{\sqrt{2\pi}}{2e^{1/2}}\approx0.760</span></p>
+</section>
+<section id="implementation" class="slide level2 smaller">
+<h2>Implementation</h2>
 <div class="cell" data-layout-align="center">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb3-1"><a href=""></a>rlaplace <span class="ot">&lt;-</span> <span class="cf">function</span>(n) { u <span class="ot">&lt;-</span> <span class="fu">runif</span>(n); <span class="fu">ifelse</span>(u <span class="sc">&lt;</span> <span class="fl">0.5</span>, <span class="fu">log</span>(<span class="dv">2</span> <span class="sc">*</span> u), <span class="sc">-</span><span class="fu">log</span>(<span class="dv">2</span> <span class="sc">*</span> (<span class="dv">1</span> <span class="sc">-</span> u))) }</span>
-<span id="cb3-2"><a href=""></a>f <span class="ot">&lt;-</span> <span class="cf">function</span>(x) <span class="fu">exp</span>(<span class="sc">-</span>x<span class="sc">^</span><span class="dv">2</span> <span class="sc">/</span> <span class="dv">2</span>); g <span class="ot">&lt;-</span> <span class="cf">function</span>(x) <span class="fu">exp</span>(<span class="fl">0.5</span> <span class="sc">-</span> <span class="fu">abs</span>(x))</span>
-<span id="cb3-3"><a href=""></a>rnorm_reject <span class="ot">&lt;-</span> <span class="cf">function</span>(n) { out <span class="ot">&lt;-</span> <span class="fu">numeric</span>(<span class="dv">0</span>); tries <span class="ot">&lt;-</span> <span class="dv">0</span></span>
-<span id="cb3-4"><a href=""></a>  <span class="cf">while</span> (<span class="fu">length</span>(out) <span class="sc">&lt;</span> n) { x <span class="ot">&lt;-</span> <span class="fu">rlaplace</span>(n); tries <span class="ot">&lt;-</span> tries <span class="sc">+</span> n</span>
-<span id="cb3-5"><a href=""></a>    out <span class="ot">&lt;-</span> <span class="fu">c</span>(out, x[<span class="fu">runif</span>(n) <span class="sc">&lt;</span> <span class="fu">f</span>(x) <span class="sc">/</span> <span class="fu">g</span>(x)]) }</span>
-<span id="cb3-6"><a href=""></a>  <span class="fu">list</span>(<span class="at">x =</span> out[<span class="dv">1</span><span class="sc">:</span>n], <span class="at">acceptance =</span> n <span class="sc">/</span> tries) }</span>
-<span id="cb3-7"><a href=""></a>res <span class="ot">&lt;-</span> <span class="fu">rnorm_reject</span>(<span class="fl">1e5</span>); <span class="fu">c</span>(<span class="at">mean =</span> <span class="fu">mean</span>(res<span class="sc">$</span>x), <span class="at">sd =</span> <span class="fu">sd</span>(res<span class="sc">$</span>x), <span class="at">acceptance =</span> res<span class="sc">$</span>acceptance)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb3-1"><a href=""></a>f_demo <span class="ot">&lt;-</span> <span class="cf">function</span>(x) <span class="fu">exp</span>(<span class="sc">-</span>x<span class="sc">^</span><span class="dv">2</span> <span class="sc">/</span> <span class="dv">2</span>); g_demo <span class="ot">&lt;-</span> <span class="cf">function</span>(x) <span class="fu">exp</span>(<span class="fl">0.5</span> <span class="sc">-</span> <span class="fu">abs</span>(x))</span>
+<span id="cb3-2"><a href=""></a>rlaplace <span class="ot">&lt;-</span> <span class="cf">function</span>(n) { u <span class="ot">&lt;-</span> <span class="fu">runif</span>(n); <span class="fu">ifelse</span>(u <span class="sc">&lt;</span> <span class="fl">0.5</span>, <span class="fu">log</span>(<span class="dv">2</span> <span class="sc">*</span> u), <span class="sc">-</span><span class="fu">log</span>(<span class="dv">2</span> <span class="sc">*</span> (<span class="dv">1</span> <span class="sc">-</span> u))) }</span>
+<span id="cb3-3"><a href=""></a>rnorm_reject <span class="ot">&lt;-</span> <span class="cf">function</span>(n) {</span>
+<span id="cb3-4"><a href=""></a>    out <span class="ot">&lt;-</span> <span class="fu">numeric</span>(<span class="dv">0</span>); tries <span class="ot">&lt;-</span> <span class="dv">0</span></span>
+<span id="cb3-5"><a href=""></a>    <span class="cf">while</span> (<span class="fu">length</span>(out) <span class="sc">&lt;</span> n) {</span>
+<span id="cb3-6"><a href=""></a>        m <span class="ot">&lt;-</span> n <span class="sc">-</span> <span class="fu">length</span>(out)</span>
+<span id="cb3-7"><a href=""></a>        x <span class="ot">&lt;-</span> <span class="fu">rlaplace</span>(m); tries <span class="ot">&lt;-</span> tries <span class="sc">+</span> m</span>
+<span id="cb3-8"><a href=""></a>        out <span class="ot">&lt;-</span> <span class="fu">c</span>(out, x[<span class="fu">runif</span>(m) <span class="sc">&lt;</span> <span class="fu">f_demo</span>(x) <span class="sc">/</span> <span class="fu">g_demo</span>(x)])</span>
+<span id="cb3-9"><a href=""></a>    }</span>
+<span id="cb3-10"><a href=""></a>    <span class="fu">list</span>(<span class="at">x =</span> out, <span class="at">acceptance =</span> n <span class="sc">/</span> tries)</span>
+<span id="cb3-11"><a href=""></a>}</span>
+<span id="cb3-12"><a href=""></a><span class="fu">set.seed</span>(<span class="dv">2</span>)</span>
+<span id="cb3-13"><a href=""></a>res <span class="ot">&lt;-</span> <span class="fu">rnorm_reject</span>(<span class="fl">2e5</span>)</span>
+<span id="cb3-14"><a href=""></a>knitr<span class="sc">::</span><span class="fu">kable</span>(<span class="fu">data.frame</span>(</span>
+<span id="cb3-15"><a href=""></a>    <span class="at">quantity =</span> <span class="fu">c</span>(<span class="st">"acceptance rate"</span>, <span class="st">"sample mean"</span>, <span class="st">"sample sd"</span>),</span>
+<span id="cb3-16"><a href=""></a>    <span class="at">theoretical =</span> <span class="fu">c</span>(<span class="fu">sqrt</span>(<span class="dv">2</span> <span class="sc">*</span> pi) <span class="sc">/</span> (<span class="dv">2</span> <span class="sc">*</span> <span class="fu">sqrt</span>(<span class="fu">exp</span>(<span class="dv">1</span>))), <span class="dv">0</span>, <span class="dv">1</span>),</span>
+<span id="cb3-17"><a href=""></a>    <span class="at">simulated =</span> <span class="fu">c</span>(res<span class="sc">$</span>acceptance, <span class="fu">mean</span>(res<span class="sc">$</span>x), <span class="fu">sd</span>(res<span class="sc">$</span>x))</span>
+<span id="cb3-18"><a href=""></a>), <span class="at">digits =</span> <span class="dv">4</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th style="text-align: left;">quantity</th>
+<th style="text-align: right;">theoretical</th>
+<th style="text-align: right;">simulated</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">acceptance rate</td>
+<td style="text-align: right;">0.7602</td>
+<td style="text-align: right;">0.7595</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">sample mean</td>
+<td style="text-align: right;">0.0000</td>
+<td style="text-align: right;">0.0031</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">sample sd</td>
+<td style="text-align: right;">1.0000</td>
+<td style="text-align: right;">0.9991</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<p>About 3 in 4 proposals are kept. The <a href="../shinylive_apps/app_rejection.html" target="_blank">Laplace-envelope app</a> shows that a looser envelope still gives exact draws but rejects more of them.</p>
+</section></section>
+<section>
+<section id="example-2-sampling-a-gamma-distribution" class="title-slide slide level1 center">
+<h1>4. Example 2: Sampling a Gamma Distribution</h1>
+
+</section>
+<section id="target-and-envelope-1" class="slide level2 smaller">
+<h2>Target and Envelope</h2>
+<p>For <span class="math inline">\text{Gamma}(\alpha,1)</span> with <span class="math inline">\alpha&gt;1</span>, write <span class="math inline">m=\alpha-1&gt;0</span> for the mode and <span class="math inline">c=2\alpha-1=2m+1</span>.</p>
+<p><strong>Target</strong> (the kernel, without <span class="math inline">1/\Gamma(\alpha)</span>): <span class="math display">f(x)=x^{m}e^{-x},\quad x&gt;0,\qquad A_f=\Gamma(\alpha),\qquad \max f=f(m)=m^me^{-m}</span></p>
+<p><strong>Envelope:</strong> a Cauchy-shaped curve centred at the mode, touching <span class="math inline">f</span> there: <span class="math display">g(x)=\frac{m^me^{-m}}{1+(x-m)^2/c},\quad x\in\mathbb{R},\qquad A_g=m^me^{-m}\,\pi\sqrt{c}</span></p>
+<ul>
+<li>Normalized, <span class="math inline">g</span> is the density of <span class="math inline">m+\sqrt{c}\,C</span> with <span class="math inline">C</span> standard Cauchy, so sampling needs only <code>rcauchy</code></li>
+<li>The heavy Cauchy tails (<span class="math inline">\sim x^{-2}</span>) keep <span class="math inline">g</span> above the exponentially decaying <span class="math inline">f</span>; a normal-shaped envelope would eventually fall below it</li>
+</ul>
+</section>
+<section id="proof-that-gge-f" class="slide level2 smaller">
+<h2>Proof that <span class="math inline">g\ge f</span></h2>
+<p>For <span class="math inline">x\le0</span>, <span class="math inline">f=0</span>. For <span class="math inline">x&gt;0</span> consider the log gap <span class="math display">D(x)=\log g(x)-\log f(x)=m\log m-m-\log\Big(1+\tfrac{(x-m)^2}{c}\Big)-m\log x+x</span></p>
+<p>Clearly <span class="math inline">D(m)=0</span>. Differentiating, <span class="math display">D'(x)=1-\frac{m}{x}-\frac{2(x-m)}{c+(x-m)^2}
+=\frac{(x-m)\big[c+(x-m)^2-2x\big]}{x\,\big(c+(x-m)^2\big)}</span></p>
+<p>With <span class="math inline">c=2m+1</span> the bracket is a perfect square, <span class="math inline">(x-m-1)^2\ge0</span>, so <span class="math display">D'(x)=\frac{(x-m)(x-m-1)^2}{x\,\big(c+(x-m)^2\big)}</span></p>
+<p>has the sign of <span class="math inline">x-m</span>. So <span class="math inline">D</span> decreases on <span class="math inline">(0,m)</span>, increases on <span class="math inline">(m,\infty)</span>, and <span class="math inline">D(x)\ge D(m)=0</span>. <span class="math inline">\blacksquare</span></p>
+<p>This is where <span class="math inline">c=2\alpha-1</span> comes from: it turns the bracket into a square.</p>
+</section>
+<section id="acceptance-rate" class="slide level2">
+<h2>Acceptance Rate</h2>
+<p><span class="math display">P(\text{accept})=\frac{A_f}{A_g}=\frac{\Gamma(\alpha)}{\pi\sqrt{2\alpha-1}\;(\alpha-1)^{\alpha-1}e^{-(\alpha-1)}}</span></p>
+<ul>
+<li><span class="math inline">e/(\pi\sqrt3)\approx0.50</span> at <span class="math inline">\alpha=2</span></li>
+<li>by Stirling’s formula it rises to <span class="math inline">1/\sqrt{\pi}\approx0.564</span> as <span class="math inline">\alpha\to\infty</span></li>
+</ul>
+<p>The target and envelope on the log scale:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb4-1"><a href=""></a><span class="do">### log Gamma kernel f(x) = x^(alpha-1) exp(-x), without 1/Gamma(alpha)</span></span>
+<span id="cb4-2"><a href=""></a>log_f_gamma <span class="ot">&lt;-</span> <span class="cf">function</span>(x, alpha) (alpha <span class="sc">-</span> <span class="dv">1</span>) <span class="sc">*</span> <span class="fu">log</span>(x) <span class="sc">-</span> x</span>
+<span id="cb4-3"><a href=""></a><span class="do">### log of the Cauchy-shaped envelope g, which touches f at the mode alpha - 1</span></span>
+<span id="cb4-4"><a href=""></a>log_g_gamma <span class="ot">&lt;-</span> <span class="cf">function</span>(x, alpha) {</span>
+<span id="cb4-5"><a href=""></a>    (alpha <span class="sc">-</span> <span class="dv">1</span>) <span class="sc">*</span> (<span class="fu">log</span>(alpha <span class="sc">-</span> <span class="dv">1</span>) <span class="sc">-</span> <span class="dv">1</span>) <span class="sc">-</span> <span class="fu">log</span>(<span class="dv">1</span> <span class="sc">+</span> (x <span class="sc">-</span> (alpha <span class="sc">-</span> <span class="dv">1</span>))<span class="sc">^</span><span class="dv">2</span> <span class="sc">/</span> (<span class="dv">2</span> <span class="sc">*</span> alpha <span class="sc">-</span> <span class="dv">1</span>))</span>
+<span id="cb4-6"><a href=""></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="checking-the-envelope-numerically" class="slide level2 smaller">
+<h2>Checking the Envelope Numerically</h2>
+<p>Up to a constant, <code>log_g_gamma</code> is the log-density of <span class="math inline">m+\sqrt{c}\,C</span>:</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb5-1"><a href=""></a>x_check <span class="ot">&lt;-</span> <span class="fu">seq</span>(<span class="fl">0.1</span>, <span class="dv">10</span>, <span class="at">by =</span> <span class="fl">0.37</span>)</span>
+<span id="cb5-2"><a href=""></a>alpha_check <span class="ot">&lt;-</span> <span class="fl">3.3</span></span>
+<span id="cb5-3"><a href=""></a>log_f_Y <span class="ot">&lt;-</span> <span class="fu">dcauchy</span>((x_check <span class="sc">-</span> (alpha_check <span class="sc">-</span> <span class="dv">1</span>)) <span class="sc">/</span> <span class="fu">sqrt</span>(<span class="dv">2</span> <span class="sc">*</span> alpha_check <span class="sc">-</span> <span class="dv">1</span>), <span class="at">log =</span> <span class="cn">TRUE</span>) <span class="sc">-</span></span>
+<span id="cb5-4"><a href=""></a>    <span class="fu">log</span>(<span class="fu">sqrt</span>(<span class="dv">2</span> <span class="sc">*</span> alpha_check <span class="sc">-</span> <span class="dv">1</span>))</span>
+<span id="cb5-5"><a href=""></a><span class="fu">range</span>(<span class="fu">log_g_gamma</span>(x_check, alpha_check) <span class="sc">-</span> log_f_Y)   <span class="co"># constant across x confirms the claim</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
-<pre><code>       mean          sd  acceptance 
-0.001898247 0.996775757 0.500000000 </code></pre>
+<pre><code>[1] 1.621804 1.621804</code></pre>
+</div>
+</div>
+<p>Minimum gap <span class="math inline">\min_x\{\log g(x)-\log f(x)\}</span>, for the kernel <span class="math inline">f</span> and for <code>dgamma</code> <span class="math inline">=f/\Gamma(\alpha)</span>:</p>
+<div class="cell" data-layout-align="center">
+<div class="cell-output-display">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th style="text-align: right;">alpha</th>
+<th style="text-align: right;">min gap vs kernel f</th>
+<th style="text-align: right;">min gap vs dgamma</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">1.1</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">-0.04987</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">1.5</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">-0.12078</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">1.9</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">-0.03898</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">2.0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.00000</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">2.5</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.28468</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">3.0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.69315</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">4.5</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">2.45374</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">10.0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">12.80183</td>
+</tr>
+</tbody>
+</table>
 </div>
 </div>
 </section>
-<section id="example-2-continued" class="slide level2">
-<h2>Example 2 (Continued)</h2>
+<section id="what-the-check-shows" class="slide level2">
+<h2>What the Check Shows</h2>
+<ul>
+<li>Against the kernel the gap is <span class="math inline">0</span> for every <span class="math inline">\alpha</span>, attained at the mode, as proved</li>
+<li>Against <code>dgamma</code> it equals <span class="math inline">-\log\Gamma(\alpha)</span>:
+<ul>
+<li>negative for <span class="math inline">1&lt;\alpha&lt;2</span>: <span class="math inline">g</span> would <strong>not</strong> cover the normalized density</li>
+<li>positive for <span class="math inline">\alpha&gt;2</span>: <span class="math inline">g</span> covers it with a wasted factor <span class="math inline">\Gamma(\alpha)</span>, and the acceptance rate drops to <span class="math inline">1/A_g</span></li>
+</ul></li>
+</ul>
+<p><strong>Lesson:</strong> <span class="math inline">g\ge f</span> must hold for the functions <em>actually used</em> in the ratio <span class="math inline">f/g</span>. Here the right choice is the kernel, which needs no <span class="math inline">\Gamma(\alpha)</span> at all.</p>
+</section>
+<section id="sampling-function" class="slide level2">
+<h2>Sampling Function</h2>
+<p>Batch and refill: generate a vector of candidates, vectorize the accept/reject test, keep the survivors, and top up only the shortfall.</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb7-1"><a href=""></a>sample_gamma_rej <span class="ot">&lt;-</span> <span class="cf">function</span>(n, alpha, <span class="at">max_tries =</span> <span class="fl">2e6</span>) {</span>
+<span id="cb7-2"><a href=""></a>    out <span class="ot">&lt;-</span> <span class="fu">numeric</span>(<span class="dv">0</span>); tries <span class="ot">&lt;-</span> <span class="dv">0</span></span>
+<span id="cb7-3"><a href=""></a>    <span class="cf">while</span> (<span class="fu">length</span>(out) <span class="sc">&lt;</span> n) {</span>
+<span id="cb7-4"><a href=""></a>        <span class="cf">if</span> (tries <span class="sc">&gt;</span> max_tries) <span class="fu">stop</span>(<span class="st">"acceptance rate too low: envelope is too loose"</span>)</span>
+<span id="cb7-5"><a href=""></a>        m <span class="ot">&lt;-</span> n <span class="sc">-</span> <span class="fu">length</span>(out)</span>
+<span id="cb7-6"><a href=""></a>        x <span class="ot">&lt;-</span> <span class="fu">rcauchy</span>(m) <span class="sc">*</span> <span class="fu">sqrt</span>(<span class="dv">2</span> <span class="sc">*</span> alpha <span class="sc">-</span> <span class="dv">1</span>) <span class="sc">+</span> (alpha <span class="sc">-</span> <span class="dv">1</span>)</span>
+<span id="cb7-7"><a href=""></a>        tries <span class="ot">&lt;-</span> tries <span class="sc">+</span> m</span>
+<span id="cb7-8"><a href=""></a>        x <span class="ot">&lt;-</span> x[x <span class="sc">&gt;</span> <span class="dv">0</span>]                              <span class="co"># f = 0 for x &lt;= 0: always rejected</span></span>
+<span id="cb7-9"><a href=""></a>        keep <span class="ot">&lt;-</span> <span class="fu">log</span>(<span class="fu">runif</span>(<span class="fu">length</span>(x))) <span class="sc">&lt;</span> <span class="fu">log_f_gamma</span>(x, alpha) <span class="sc">-</span> <span class="fu">log_g_gamma</span>(x, alpha)</span>
+<span id="cb7-10"><a href=""></a>        out <span class="ot">&lt;-</span> <span class="fu">c</span>(out, x[keep])</span>
+<span id="cb7-11"><a href=""></a>    }</span>
+<span id="cb7-12"><a href=""></a>    <span class="fu">structure</span>(out[<span class="fu">seq_len</span>(n)], <span class="at">accept.rate =</span> n <span class="sc">/</span> tries)</span>
+<span id="cb7-13"><a href=""></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="test-cases-and-efficiency" class="slide level2">
+<h2>Test Cases and Efficiency</h2>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb8-1"><a href=""></a>acc_theory <span class="ot">&lt;-</span> <span class="cf">function</span>(a) <span class="fu">exp</span>(<span class="fu">lgamma</span>(a) <span class="sc">-</span> <span class="fu">log</span>(pi) <span class="sc">-</span> <span class="fl">0.5</span> <span class="sc">*</span> <span class="fu">log</span>(<span class="dv">2</span> <span class="sc">*</span> a <span class="sc">-</span> <span class="dv">1</span>) <span class="sc">-</span> (a <span class="sc">-</span> <span class="dv">1</span>) <span class="sc">*</span> (<span class="fu">log</span>(a <span class="sc">-</span> <span class="dv">1</span>) <span class="sc">-</span> <span class="dv">1</span>))</span>
+<span id="cb8-2"><a href=""></a><span class="fu">set.seed</span>(<span class="dv">3</span>)</span>
+<span id="cb8-3"><a href=""></a>alphas_test <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="fl">1.2</span>, <span class="fl">2.5</span>, <span class="fl">4.5</span>, <span class="dv">20</span>)</span>
+<span id="cb8-4"><a href=""></a>gamma_tests <span class="ot">&lt;-</span> <span class="fu">lapply</span>(alphas_test, <span class="cf">function</span>(a) <span class="fu">sample_gamma_rej</span>(<span class="dv">2000</span>, a))</span>
+<span id="cb8-5"><a href=""></a>knitr<span class="sc">::</span><span class="fu">kable</span>(<span class="fu">data.frame</span>(</span>
+<span id="cb8-6"><a href=""></a>    <span class="at">alpha =</span> alphas_test,</span>
+<span id="cb8-7"><a href=""></a>    <span class="at">accept_theory =</span> <span class="fu">acc_theory</span>(alphas_test),</span>
+<span id="cb8-8"><a href=""></a>    <span class="at">accept_rate =</span> <span class="fu">vapply</span>(gamma_tests, attr, <span class="fu">numeric</span>(<span class="dv">1</span>), <span class="st">"accept.rate"</span>),</span>
+<span id="cb8-9"><a href=""></a>    <span class="at">ks_stat =</span> <span class="fu">mapply</span>(<span class="cf">function</span>(x, a) <span class="fu">suppressWarnings</span>(<span class="fu">ks.test</span>(x, <span class="st">"pgamma"</span>, a))<span class="sc">$</span>statistic,</span>
+<span id="cb8-10"><a href=""></a>                      gamma_tests, alphas_test)</span>
+<span id="cb8-11"><a href=""></a>), <span class="at">digits =</span> <span class="dv">4</span>, <span class="at">col.names =</span> <span class="fu">c</span>(<span class="st">"alpha"</span>, <span class="st">"exact acceptance"</span>, <span class="st">"simulated acceptance"</span>,</span>
+<span id="cb8-12"><a href=""></a>                             <span class="st">"KS statistic vs true Gamma"</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<table class="caption-top">
+<colgroup>
+<col style="width: 8%">
+<col style="width: 23%">
+<col style="width: 29%">
+<col style="width: 38%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: right;">alpha</th>
+<th style="text-align: right;">exact acceptance</th>
+<th style="text-align: right;">simulated acceptance</th>
+<th style="text-align: right;">KS statistic vs true Gamma</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">1.2</td>
+<td style="text-align: right;">0.4163</td>
+<td style="text-align: right;">0.4195</td>
+<td style="text-align: right;">0.0201</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">2.5</td>
+<td style="text-align: right;">0.5161</td>
+<td style="text-align: right;">0.5315</td>
+<td style="text-align: right;">0.0160</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">4.5</td>
+<td style="text-align: right;">0.5404</td>
+<td style="text-align: right;">0.5414</td>
+<td style="text-align: right;">0.0150</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">20.0</td>
+<td style="text-align: right;">0.5594</td>
+<td style="text-align: right;">0.5534</td>
+<td style="text-align: right;">0.0150</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<p>The simulated acceptance rate matches <span class="math inline">A_f/A_g</span>, and the KS statistics show no departure from the Gamma distribution.</p>
+</section>
+<section id="q-q-plots" class="slide level2">
+<h2>Q-Q Plots</h2>
 
-<img data-src="Lec_10_Rejection_sampling_files/figure-revealjs/unnamed-chunk-6-1.png" class="quarto-figure quarto-figure-center r-stretch" width="960"></section></section>
+<img data-src="Lec_10_Rejection_sampling_files/figure-revealjs/unnamed-chunk-10-1.png" class="quarto-figure quarto-figure-center r-stretch" style="width:100.0%"><ul>
+<li>Rejection sampling never trades accuracy for speed; only speed changes with <span class="math inline">\alpha</span></li>
+<li>About half of all proposals are rejected, so this envelope is less efficient than the Laplace envelope of Example 1; <code>rgamma</code> uses much tighter envelopes (Marsaglia &amp; Tsang, 2000)</li>
+</ul>
+<p>The <a href="../shinylive_apps/app_gamma-rejection.html" target="_blank">Gamma rejection app</a> shows how the efficiency changes with <span class="math inline">\alpha</span>.</p>
+</section></section>
 <section>
 <section id="adaptive-rejection-sampling" class="title-slide slide level1 center">
-<h1>3. Adaptive Rejection Sampling</h1>
+<h1>5. Adaptive Rejection Sampling</h1>
 
 </section>
-<section id="log-concave-targets" class="slide level2">
-<h2>Log-Concave Targets</h2>
-<p>Finding a good envelope by hand is the hard part of rejection sampling. For a large class of targets it can be automated.</p>
-<p><span class="math inline">f</span> is <strong>log-concave</strong> if <span class="math inline">\log f(x)</span> is a concave function. Many posteriors are: normal, gamma (<span class="math inline">\alpha\ge1</span>), beta (<span class="math inline">\alpha,\beta\ge1</span>), logistic-regression posteriors with normal priors, and any product of log-concave factors.</p>
-<p><strong>Key fact</strong>: a concave function lies below every tangent line. So for tangent lines <span class="math inline">\ell_1(x),\ell_2(x),\ldots</span> to <span class="math inline">\log f</span> at points <span class="math inline">x_1&lt;x_2&lt;\cdots</span>, the piecewise-linear upper hull <span class="math display">\log g(x) = \min_j \ell_j(x) = \begin{cases}\ell_1(x), &amp; x\in I_1\\ \ell_2(x), &amp; x\in I_2\\ \ \vdots\end{cases}</span></p>
-<p>satisfies <span class="math inline">\log g(x)\ge\log f(x)</span>, hence <span class="math inline">g(x) = e^{\ell_j(x)}\ge f(x)</span> on each piece <span class="math inline">I_j</span>.</p>
+<section id="log-concavity-and-the-tangent-hull" class="slide level2">
+<h2>Log-Concavity and the Tangent Hull</h2>
+<p>Designing an envelope by hand is the hard part. For a broad class of targets it can be automated.</p>
+<p><span class="math inline">f</span> is <strong>log-concave</strong> if <span class="math inline">\log f(x)</span> is concave: the normal, the gamma with shape <span class="math inline">\ge1</span>, the beta with both parameters <span class="math inline">\ge1</span>, logistic-regression posteriors under normal priors, and any product of log-concave factors.</p>
+<p>A concave function lies below every tangent line. So for tangent lines <span class="math inline">\ell_1,\ldots,\ell_k</span> to <span class="math inline">\log f</span> at <span class="math inline">x_1&lt;\cdots&lt;x_k</span>, the piecewise-linear <strong>upper hull</strong> <span class="math display">\log g(x)=\min_j\ell_j(x)</span> satisfies <span class="math inline">\log g\ge\log f</span> everywhere, hence <span class="math inline">g\ge f</span>: an envelope built from a few tangent points and slopes.</p>
+<p><span class="math inline">g</span> is piecewise-exponential, so its integral and inverse CDF are closed-form on each piece.</p>
 </section>
-<section id="log-concave-targets-continued" class="slide level2">
-<h2>Log-Concave Targets (Continued)</h2>
+<section id="the-tangent-line-inequality" class="slide level2">
+<h2>The Tangent-Line Inequality</h2>
+<p>Let <span class="math inline">h=\log f</span> be concave and differentiable. For <span class="math inline">t\in(0,1]</span>, concavity gives <span class="math display">h\big(x_j+t(x-x_j)\big)\ge(1-t)\,h(x_j)+t\,h(x),</span> which rearranges to <span class="math display">\frac{h\big(x_j+t(x-x_j)\big)-h(x_j)}{t}\ge h(x)-h(x_j)</span></p>
+<p>Letting <span class="math inline">t\to0</span>, the left side tends to <span class="math inline">h'(x_j)(x-x_j)</span>, so <span class="math display">h(x)\le h(x_j)+h'(x_j)(x-x_j)=\ell_j(x)</span></p>
+<p>This holds for every <span class="math inline">j</span>, so <span class="math inline">h(x)\le\min_j\ell_j(x)=\log g(x)</span> and <span class="math inline">f\le g</span>. <span class="math inline">\blacksquare</span></p>
+</section>
+<section id="the-hull-and-the-envelope" class="slide level2">
+<h2>The Hull and the Envelope</h2>
 
-<img data-src="Lec_10_Rejection_sampling_files/figure-revealjs/unnamed-chunk-7-1.png" class="quarto-figure quarto-figure-center r-stretch" width="960"><p>Left: tangents at three points bound the concave <span class="math inline">\log f</span> from above. Right: exponentiating gives a piecewise-exponential envelope <span class="math inline">g\ge f</span>.</p>
+<img data-src="Lec_10_Rejection_sampling_files/figure-revealjs/unnamed-chunk-11-1.png" class="quarto-figure quarto-figure-center r-stretch" style="width:100.0%"><p>Left: tangents at three points bound the concave <span class="math inline">\log f</span> from above. Right: exponentiating gives a piecewise-exponential envelope <span class="math inline">g\ge f</span>.</p>
 </section>
-<section id="sampling-from-the-piecewise-exponential-envelope" class="slide level2 smaller">
-<h2>Sampling from the Piecewise-Exponential Envelope</h2>
-<p>On piece <span class="math inline">I_j = (z_{j-1}, z_j)</span> the envelope is <span class="math inline">g(x) = e^{a_j + b_j x}</span>, so its integral and CDF are closed-form: <span class="math display">\int_{z_{j-1}}^{z_j} e^{a_j+b_j t}\,dt = \frac{e^{a_j}}{b_j}\big(e^{b_j z_j} - e^{b_j z_{j-1}}\big),
-\qquad F_g(x) = \frac{\int_{-\infty}^x g(t)\,dt}{\int_{-\infty}^{\infty} g(t)\,dt}</span></p>
-<p>Draw from <span class="math inline">g(x)\big/\!\int g(x)\,dx</span> by <strong>inverse CDF</strong>: pick a piece with probability proportional to its area, then invert the exponential CDF within the piece.</p>
-<p><strong>Adaptive rejection sampling (Gilks &amp; Wild, 1992)</strong></p>
+<section id="the-adaptive-algorithm" class="slide level2">
+<h2>The Adaptive Algorithm</h2>
+<p><strong>Adaptive rejection sampling</strong> (Gilks &amp; Wild, 1992) refines the hull as it goes:</p>
 <ol type="1">
-<li>Start with a few tangent points <span class="math inline">x_1&lt;\cdots&lt;x_k</span> (at least one on each side of the mode)</li>
+<li>Start with a few tangent points, at least one on each side of the mode</li>
 <li>Draw <span class="math inline">x\sim g</span>, <span class="math inline">U\sim\text{Unif}(0,1)</span>; accept if <span class="math inline">U&lt;f(x)/g(x)</span></li>
 <li>Whenever a point is <strong>rejected</strong>, add it to the tangent set and rebuild the hull</li>
 </ol>
-<p>Each rejection tightens the envelope where it was loose, so the acceptance rate rises toward 1 as sampling proceeds. Only <span class="math inline">\log f</span> and its derivative are required (a derivative-free version uses secants).</p>
+<ul>
+<li>Each rejection adds a tangent exactly where the envelope was loose, so the acceptance rate rises toward <span class="math inline">1</span></li>
+<li>Only <span class="math inline">\log f</span> and its derivative are required (a derivative-free variant uses secants)</li>
+<li>The <code>ars</code> package implements this for a user-supplied log-concave <code>f</code></li>
+</ul>
+</section></section>
+<section>
+<section id="example-3-truncated-normal-by-ars" class="title-slide slide level1 center">
+<h1>6. Example 3: Truncated Normal by ARS</h1>
+
+</section>
+<section id="target-and-envelope-2" class="slide level2">
+<h2>Target and Envelope</h2>
+<p><span class="math inline">\log f(x)=-x^2/2</span> is concave, and truncating to <span class="math inline">(l,u)</span> only shrinks the domain, so a truncated normal is log-concave.</p>
+<p><strong>Target:</strong> <span class="math inline">f(x)=e^{-x^2/2}\,\mathbf{1}\{l&lt;x&lt;u\}</span>, <span class="math inline">\;h(x)=\log f(x)=-x^2/2</span> on <span class="math inline">(l,u)</span>.</p>
+<p><strong>Envelope:</strong> with tangent points <span class="math inline">x_1&lt;\cdots&lt;x_k</span> in <span class="math inline">[l,u]</span>, <span class="math display">\ell_j(x)=-\tfrac{x_j^2}{2}-x_j(x-x_j)=\tfrac{x_j^2}{2}-x_jx</span></p>
+<p>Adjacent tangents cross at the midpoint <span class="math inline">z_j=(x_j+x_{j+1})/2</span>. With <span class="math inline">z_0=l</span>, <span class="math inline">z_k=u</span>, <span class="math display">g(x)=\exp\Big\{\tfrac{x_j^2}{2}-x_jx\Big\},\qquad z_{j-1}&lt;x\le z_j,\quad j=1,\ldots,k</span></p>
+<p>Each piece is exponential in <span class="math inline">x</span>, so <span class="math inline">g</span> is easy to integrate and to sample piece by piece.</p>
+</section>
+<section id="proof-that-gge-f-1" class="slide level2">
+<h2>Proof that <span class="math inline">g\ge f</span></h2>
+<p>On the piece <span class="math inline">z_{j-1}&lt;x\le z_j</span>, <span class="math inline">\log g(x)=\ell_j(x)</span>, and <span class="math display">\ell_j(x)-h(x)=\tfrac{x_j^2}{2}-x_jx+\tfrac{x^2}{2}=\tfrac12(x-x_j)^2\ge0</span></p>
+<p>So <span class="math inline">g\ge f</span> on <span class="math inline">(l,u)</span>. <span class="math inline">\blacksquare</span></p>
+<p>This <span class="math inline">g</span> is the same as the hull <span class="math inline">\min_j\ell_j</span>: since <span class="math display">\ell_j(x)-\ell_{j+1}(x)=(x_{j+1}-x_j)(x-z_j),</span> tangent <span class="math inline">j</span> lies below tangent <span class="math inline">j+1</span> exactly when <span class="math inline">x\le z_j</span>.</p>
+</section>
+<section id="two-samplers-to-compare" class="slide level2 smaller">
+<h2>Two Samplers to Compare</h2>
+<p><strong>Naive rejection:</strong> sample the untruncated <span class="math inline">N(0,1)</span> and keep what falls in <span class="math inline">(l,u)</span>.</p>
+<ul>
+<li>the envelope is <span class="math inline">g(x)=e^{-x^2/2}</span> on all of <span class="math inline">\mathbb{R}</span>, and <span class="math inline">f/g</span> is <span class="math inline">1</span> inside <span class="math inline">(l,u)</span> and <span class="math inline">0</span> outside</li>
+<li>exactly correct, but the acceptance rate is <span class="math inline">P(l&lt;Z&lt;u)\approx0</span> for a window out in the tail</li>
+</ul>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb9-1"><a href=""></a><span class="do">### direct rejection sampling for a truncated normal: draw from N(0,1),</span></span>
+<span id="cb9-2"><a href=""></a><span class="do">### keep values inside [lb, ub]; vectorized batch-and-refill</span></span>
+<span id="cb9-3"><a href=""></a>sample_tnorm_drs <span class="ot">&lt;-</span> <span class="cf">function</span>(n, <span class="at">lb =</span> <span class="sc">-</span><span class="cn">Inf</span>, <span class="at">ub =</span> <span class="cn">Inf</span>) {</span>
+<span id="cb9-4"><a href=""></a>    out <span class="ot">&lt;-</span> <span class="fu">numeric</span>(<span class="dv">0</span>)</span>
+<span id="cb9-5"><a href=""></a>    <span class="cf">while</span> (<span class="fu">length</span>(out) <span class="sc">&lt;</span> n) {</span>
+<span id="cb9-6"><a href=""></a>        x <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(n <span class="sc">-</span> <span class="fu">length</span>(out))</span>
+<span id="cb9-7"><a href=""></a>        out <span class="ot">&lt;-</span> <span class="fu">c</span>(out, x[x <span class="sc">&gt;=</span> lb <span class="sc">&amp;</span> x <span class="sc">&lt;=</span> ub])</span>
+<span id="cb9-8"><a href=""></a>    }</span>
+<span id="cb9-9"><a href=""></a>    out</span>
+<span id="cb9-10"><a href=""></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p><strong>ARS:</strong> the hull is built from the <em>truncated</em> target, so it never proposes outside <span class="math inline">[l,u]</span>.</p>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb10-1"><a href=""></a><span class="do">### adaptive rejection sampling via the ars package</span></span>
+<span id="cb10-2"><a href=""></a>sample_tnorm_ars <span class="ot">&lt;-</span> <span class="cf">function</span>(n, lb, ub) {</span>
+<span id="cb10-3"><a href=""></a>    logf <span class="ot">&lt;-</span> <span class="cf">function</span>(x) <span class="fu">dnorm</span>(x, <span class="at">log =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb10-4"><a href=""></a>    fprima <span class="ot">&lt;-</span> <span class="cf">function</span>(x) <span class="sc">-</span>x</span>
+<span id="cb10-5"><a href=""></a>    <span class="fu">ars</span>(n, <span class="at">f =</span> logf, <span class="at">fprima =</span> fprima, <span class="at">x =</span> <span class="fu">c</span>(lb, (lb <span class="sc">+</span> ub) <span class="sc">/</span> <span class="dv">2</span>, ub),</span>
+<span id="cb10-6"><a href=""></a>        <span class="at">lb =</span> <span class="cn">TRUE</span>, <span class="at">ub =</span> <span class="cn">TRUE</span>, <span class="at">xlb =</span> lb, <span class="at">xub =</span> ub)</span>
+<span id="cb10-7"><a href=""></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="timing-comparison" class="slide level2">
+<h2>Timing Comparison</h2>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb11-1"><a href=""></a><span class="fu">set.seed</span>(<span class="dv">4</span>)</span>
+<span id="cb11-2"><a href=""></a>n <span class="ot">&lt;-</span> <span class="dv">1000</span></span>
+<span id="cb11-3"><a href=""></a>windows <span class="ot">&lt;-</span> <span class="fu">list</span>(<span class="fu">c</span>(<span class="sc">-</span><span class="dv">5</span>, <span class="sc">-</span><span class="dv">4</span>), <span class="fu">c</span>(<span class="sc">-</span><span class="dv">50</span>, <span class="sc">-</span><span class="dv">40</span>), <span class="fu">c</span>(<span class="dv">100</span>, <span class="dv">110</span>))</span>
+<span id="cb11-4"><a href=""></a>timing <span class="ot">&lt;-</span> <span class="fu">lapply</span>(windows, <span class="cf">function</span>(w) {</span>
+<span id="cb11-5"><a href=""></a>    t_ars <span class="ot">&lt;-</span> <span class="fu">system.time</span>(<span class="fu">sample_tnorm_ars</span>(n, w[<span class="dv">1</span>], w[<span class="dv">2</span>]))[<span class="st">"elapsed"</span>]</span>
+<span id="cb11-6"><a href=""></a>    t_naive <span class="ot">&lt;-</span> <span class="cf">if</span> (w[<span class="dv">1</span>] <span class="sc">&gt;</span> <span class="sc">-</span><span class="dv">10</span> <span class="sc">&amp;&amp;</span> w[<span class="dv">2</span>] <span class="sc">&lt;</span> <span class="dv">10</span>) <span class="fu">system.time</span>(<span class="fu">sample_tnorm_drs</span>(n, w[<span class="dv">1</span>], w[<span class="dv">2</span>]))[<span class="st">"elapsed"</span>] <span class="cf">else</span> <span class="cn">NA</span></span>
+<span id="cb11-7"><a href=""></a>    <span class="fu">c</span>(<span class="at">lb =</span> w[<span class="dv">1</span>], <span class="at">ub =</span> w[<span class="dv">2</span>], <span class="at">ars_seconds =</span> t_ars, <span class="at">naive_seconds =</span> t_naive)</span>
+<span id="cb11-8"><a href=""></a>})</span>
+<span id="cb11-9"><a href=""></a>knitr<span class="sc">::</span><span class="fu">kable</span>(<span class="fu">do.call</span>(rbind, timing), <span class="at">digits =</span> <span class="dv">4</span>,</span>
+<span id="cb11-10"><a href=""></a>             <span class="at">col.names =</span> <span class="fu">c</span>(<span class="st">"lower bound"</span>, <span class="st">"upper bound"</span>, <span class="st">"ars (s)"</span>, <span class="st">"naive rejection (s)"</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th style="text-align: right;">lower bound</th>
+<th style="text-align: right;">upper bound</th>
+<th style="text-align: right;">ars (s)</th>
+<th style="text-align: right;">naive rejection (s)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">-5</td>
+<td style="text-align: right;">-4</td>
+<td style="text-align: right;">0.002</td>
+<td style="text-align: right;">1.095</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">-50</td>
+<td style="text-align: right;">-40</td>
+<td style="text-align: right;">0.004</td>
+<td style="text-align: right;">NA</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">110</td>
+<td style="text-align: right;">0.002</td>
+<td style="text-align: right;">NA</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<p>For <span class="math inline">[-50,-40]</span> and <span class="math inline">[100,110]</span> the naive acceptance probability is astronomically small (<span class="math inline">P(-50&lt;Z&lt;-40)</span> is below <span class="math inline">10^{-300}</span>), so it is left as <code>NA</code>; <code>ars</code> samples these windows in a fraction of a second.</p>
+</section>
+<section id="draws-against-the-true-density" class="slide level2">
+<h2>Draws against the True Density</h2>
+
+<img data-src="Lec_10_Rejection_sampling_files/figure-revealjs/unnamed-chunk-15-1.png" class="quarto-figure quarto-figure-center r-stretch" style="width:100.0%"><p><code>ars</code> matches the target (red) wherever the window sits; only the cost per draw changes.</p>
+<p>The <a href="../shinylive_apps/app_ars_normal.html" target="_blank">truncated normal ARS app</a> shows the envelope improving as sampling proceeds.</p>
+</section></section>
+<section>
+<section id="example-4-gamma-by-ars-on-log-x" class="title-slide slide level1 center">
+<h1>7. Example 4: Gamma by ARS on <span class="math inline">\log X</span></h1>
+
+</section>
+<section id="a-change-of-variable" class="slide level2">
+<h2>A Change of Variable</h2>
+<p>The Gamma<span class="math inline">(\alpha,1)</span> log density <span class="math inline">(\alpha-1)\log x-x</span> has second derivative <span class="math inline">-(\alpha-1)/x^2</span>: concave only when <span class="math inline">\alpha\ge1</span>. For <span class="math inline">\alpha&lt;1</span> ARS cannot be applied to <span class="math inline">X</span> directly.</p>
+<p>Let <span class="math inline">Y=\log X</span>. By the Jacobian <span class="math inline">dx/dy=e^y</span>, <span class="math display">f_Y(y)\propto\exp\{h(y)\},\qquad h(y)=\alpha y-e^y,</span> with <span class="math inline">h'(y)=\alpha-e^y</span> and <span class="math inline">h''(y)=-e^y&lt;0</span>. So <span class="math inline">\log f_Y</span> is concave for <strong>every</strong> <span class="math inline">\alpha&gt;0</span>.</p>
+<p><strong>Target:</strong> for <span class="math inline">X</span> truncated to <span class="math inline">(l,u)</span>, with <span class="math inline">a=\log l</span> and <span class="math inline">b=\log u</span>, <span class="math display">f(y)=\exp\{\alpha y-e^y\}\,\mathbf{1}\{a&lt;y&lt;b\}</span></p>
+<p>ARS samples <span class="math inline">Y</span>, and <span class="math inline">X=e^Y</span> is then an exact Gamma draw.</p>
+</section>
+<section id="envelope" class="slide level2">
+<h2>Envelope</h2>
+<p>With tangent points <span class="math inline">y_1&lt;\cdots&lt;y_k</span> in <span class="math inline">(a,b)</span>, <span class="math display">\ell_j(y)=h(y_j)+h'(y_j)(y-y_j)=(\alpha-e^{y_j})\,y+e^{y_j}(y_j-1)</span></p>
+<p>Adjacent tangents cross at <span class="math display">z_j=\frac{e^{y_{j+1}}(y_{j+1}-1)-e^{y_j}(y_j-1)}{e^{y_{j+1}}-e^{y_j}},\qquad j=1,\ldots,k-1</span></p>
+<p>With <span class="math inline">z_0=a</span>, <span class="math inline">z_k=b</span>, <span class="math display">g(y)=\exp\big\{(\alpha-e^{y_j})\,y+e^{y_j}(y_j-1)\big\},\qquad z_{j-1}&lt;y\le z_j</span></p>
+<p>For <span class="math inline">g</span> to have finite area: if <span class="math inline">a=-\infty</span> the first piece must rise (<span class="math inline">y_1&lt;\log\alpha</span>); if <span class="math inline">b=\infty</span> the last piece must fall (<span class="math inline">y_k&gt;\log\alpha</span>).</p>
+</section>
+<section id="proof-that-gge-f-2" class="slide level2">
+<h2>Proof that <span class="math inline">g\ge f</span></h2>
+<p>On the piece <span class="math inline">z_{j-1}&lt;y\le z_j</span>, <span class="math inline">\log g(y)=\ell_j(y)</span>, and <span class="math display">\ell_j(y)-h(y)=e^y-e^{y_j}-e^{y_j}(y-y_j)=e^{y_j}\big(e^t-1-t\big),\qquad t=y-y_j,</span> which is <span class="math inline">\ge0</span> because <span class="math inline">e^t\ge1+t</span>. So <span class="math inline">g\ge f</span> on <span class="math inline">(a,b)</span>. <span class="math inline">\blacksquare</span></p>
+<p>As in Example 3, <span class="math inline">g</span> is the hull <span class="math inline">\min_j\ell_j</span>, since <span class="math inline">\ell_j(y)-\ell_{j+1}(y)=(e^{y_{j+1}}-e^{y_j})(y-z_j)</span>.</p>
+</section>
+<section id="why-write-our-own-sampler" class="slide level2">
+<h2>Why Write Our Own Sampler</h2>
+<p>The <code>ars</code> package fails on this target when <span class="math inline">\alpha&lt;1</span>:</p>
+<ul>
+<li><span class="math inline">\alpha=0.3</span>: draws of <span class="math inline">\log X</span> have mean about <span class="math inline">-5.3</span> instead of <span class="math inline">E(\log X)=\psi(0.3)=-3.50</span> (<span class="math inline">\psi</span> is the digamma function)</li>
+<li><span class="math inline">\alpha=0.05</span>: repeated internal errors (<code>ifault = 5</code>) and still biased draws</li>
+</ul>
+<p>Both seem to come from the long, nearly linear left tail of <span class="math inline">h</span> (<span class="math inline">h(y)\approx\alpha y</span>).</p>
+<p>Our sampler follows the three adaptive steps:</p>
+<ul>
+<li>every rejected point becomes a new tangent</li>
+<li>areas and inverse CDFs are computed on the log scale, so they cannot overflow or underflow</li>
+<li>the squeeze test is left out, so every proposal costs one evaluation of <span class="math inline">h</span></li>
+</ul>
+</section>
+<section id="the-hull" class="slide level2 smaller fullcode">
+<h2>The Hull</h2>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb12-1"><a href=""></a><span class="do">### tangent-line hull for a concave h on (a, b); a = -Inf and/or b = Inf allowed.</span></span>
+<span id="cb12-2"><a href=""></a><span class="do">### z holds the piece boundaries: a, the tangent intersections, b</span></span>
+<span id="cb12-3"><a href=""></a>build_hull <span class="ot">&lt;-</span> <span class="cf">function</span>(ys, h, hprime, a, b) {</span>
+<span id="cb12-4"><a href=""></a>    ys <span class="ot">&lt;-</span> <span class="fu">sort</span>(<span class="fu">unique</span>(ys)); hy <span class="ot">&lt;-</span> <span class="fu">h</span>(ys); hpy <span class="ot">&lt;-</span> <span class="fu">hprime</span>(ys); k <span class="ot">&lt;-</span> <span class="fu">length</span>(ys)</span>
+<span id="cb12-5"><a href=""></a>    z <span class="ot">&lt;-</span> <span class="fu">c</span>(a, <span class="fu">numeric</span>(k <span class="sc">-</span> <span class="dv">1</span>), b)</span>
+<span id="cb12-6"><a href=""></a>    <span class="cf">for</span> (i <span class="cf">in</span> <span class="fu">seq_len</span>(k <span class="sc">-</span> <span class="dv">1</span>))</span>
+<span id="cb12-7"><a href=""></a>        z[i <span class="sc">+</span> <span class="dv">1</span>] <span class="ot">&lt;-</span> (hy[i <span class="sc">+</span> <span class="dv">1</span>] <span class="sc">-</span> hy[i] <span class="sc">-</span> ys[i <span class="sc">+</span> <span class="dv">1</span>] <span class="sc">*</span> hpy[i <span class="sc">+</span> <span class="dv">1</span>] <span class="sc">+</span> ys[i] <span class="sc">*</span> hpy[i]) <span class="sc">/</span></span>
+<span id="cb12-8"><a href=""></a>                    (hpy[i] <span class="sc">-</span> hpy[i <span class="sc">+</span> <span class="dv">1</span>])</span>
+<span id="cb12-9"><a href=""></a>    <span class="fu">list</span>(<span class="at">x =</span> ys, <span class="at">hx =</span> hy, <span class="at">hp =</span> hpy, <span class="at">z =</span> z)</span>
+<span id="cb12-10"><a href=""></a>}</span>
+<span id="cb12-11"><a href=""></a></span>
+<span id="cb12-12"><a href=""></a><span class="do">### hull value at the two ends of each piece (-Inf at an infinite end,</span></span>
+<span id="cb12-13"><a href=""></a><span class="do">### where the tangent slopes downhill), and log area under exp(piece)</span></span>
+<span id="cb12-14"><a href=""></a>piece_ends <span class="ot">&lt;-</span> <span class="cf">function</span>(hull) {</span>
+<span id="cb12-15"><a href=""></a>    k <span class="ot">&lt;-</span> <span class="fu">length</span>(hull<span class="sc">$</span>x)</span>
+<span id="cb12-16"><a href=""></a>    lo <span class="ot">&lt;-</span> hull<span class="sc">$</span>hx <span class="sc">+</span> hull<span class="sc">$</span>hp <span class="sc">*</span> (hull<span class="sc">$</span>z[<span class="dv">1</span><span class="sc">:</span>k] <span class="sc">-</span> hull<span class="sc">$</span>x)</span>
+<span id="cb12-17"><a href=""></a>    hi <span class="ot">&lt;-</span> hull<span class="sc">$</span>hx <span class="sc">+</span> hull<span class="sc">$</span>hp <span class="sc">*</span> (hull<span class="sc">$</span>z[<span class="dv">2</span><span class="sc">:</span>(k <span class="sc">+</span> <span class="dv">1</span>)] <span class="sc">-</span> hull<span class="sc">$</span>x)</span>
+<span id="cb12-18"><a href=""></a>    lo[<span class="fu">is.infinite</span>(hull<span class="sc">$</span>z[<span class="dv">1</span><span class="sc">:</span>k])] <span class="ot">&lt;-</span> <span class="sc">-</span><span class="cn">Inf</span>; hi[<span class="fu">is.infinite</span>(hull<span class="sc">$</span>z[<span class="dv">2</span><span class="sc">:</span>(k <span class="sc">+</span> <span class="dv">1</span>)])] <span class="ot">&lt;-</span> <span class="sc">-</span><span class="cn">Inf</span></span>
+<span id="cb12-19"><a href=""></a>    <span class="fu">cbind</span>(lo, hi)</span>
+<span id="cb12-20"><a href=""></a>}</span>
+<span id="cb12-21"><a href=""></a>log_areas <span class="ot">&lt;-</span> <span class="cf">function</span>(hull, v) {</span>
+<span id="cb12-22"><a href=""></a>    m <span class="ot">&lt;-</span> <span class="fu">pmax</span>(v[, <span class="dv">1</span>], v[, <span class="dv">2</span>]); d <span class="ot">&lt;-</span> <span class="fu">pmin</span>(v[, <span class="dv">1</span>], v[, <span class="dv">2</span>])</span>
+<span id="cb12-23"><a href=""></a>    flat <span class="ot">&lt;-</span> <span class="fu">abs</span>(hull<span class="sc">$</span>hp) <span class="sc">&lt;</span> <span class="fl">1e-10</span></span>
+<span id="cb12-24"><a href=""></a>    <span class="fu">ifelse</span>(flat, v[, <span class="dv">1</span>] <span class="sc">+</span> <span class="fu">log</span>(<span class="fu">diff</span>(hull<span class="sc">$</span>z)), m <span class="sc">+</span> <span class="fu">log1p</span>(<span class="sc">-</span><span class="fu">exp</span>(d <span class="sc">-</span> m)) <span class="sc">-</span> <span class="fu">log</span>(<span class="fu">abs</span>(hull<span class="sc">$</span>hp)))</span>
+<span id="cb12-25"><a href=""></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="one-draw-from-the-envelope" class="slide level2 smaller">
+<h2>One Draw from the Envelope</h2>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb13-1"><a href=""></a><span class="do">### one draw from the normalized envelope: pick a piece in proportion to its</span></span>
+<span id="cb13-2"><a href=""></a><span class="do">### area, then invert that piece's exponential CDF (on the log scale)</span></span>
+<span id="cb13-3"><a href=""></a>sample_hull <span class="ot">&lt;-</span> <span class="cf">function</span>(hull) {</span>
+<span id="cb13-4"><a href=""></a>    v <span class="ot">&lt;-</span> <span class="fu">piece_ends</span>(hull); la <span class="ot">&lt;-</span> <span class="fu">log_areas</span>(hull, v)</span>
+<span id="cb13-5"><a href=""></a>    j <span class="ot">&lt;-</span> <span class="fu">sample.int</span>(<span class="fu">length</span>(la), <span class="dv">1</span>, <span class="at">prob =</span> <span class="fu">exp</span>(la <span class="sc">-</span> <span class="fu">max</span>(la)))</span>
+<span id="cb13-6"><a href=""></a>    U <span class="ot">&lt;-</span> <span class="fu">runif</span>(<span class="dv">1</span>)</span>
+<span id="cb13-7"><a href=""></a>    <span class="cf">if</span> (<span class="fu">abs</span>(hull<span class="sc">$</span>hp[j]) <span class="sc">&lt;</span> <span class="fl">1e-10</span>) {</span>
+<span id="cb13-8"><a href=""></a>        y <span class="ot">&lt;-</span> hull<span class="sc">$</span>z[j] <span class="sc">+</span> U <span class="sc">*</span> (hull<span class="sc">$</span>z[j <span class="sc">+</span> <span class="dv">1</span>] <span class="sc">-</span> hull<span class="sc">$</span>z[j]); logg <span class="ot">&lt;-</span> hull<span class="sc">$</span>hx[j]</span>
+<span id="cb13-9"><a href=""></a>    } <span class="cf">else</span> {</span>
+<span id="cb13-10"><a href=""></a>        m <span class="ot">&lt;-</span> <span class="fu">max</span>(v[j, ])</span>
+<span id="cb13-11"><a href=""></a>        logg <span class="ot">&lt;-</span> m <span class="sc">+</span> <span class="fu">log</span>((<span class="dv">1</span> <span class="sc">-</span> U) <span class="sc">*</span> <span class="fu">exp</span>(v[j, <span class="dv">1</span>] <span class="sc">-</span> m) <span class="sc">+</span> U <span class="sc">*</span> <span class="fu">exp</span>(v[j, <span class="dv">2</span>] <span class="sc">-</span> m))</span>
+<span id="cb13-12"><a href=""></a>        y <span class="ot">&lt;-</span> hull<span class="sc">$</span>x[j] <span class="sc">+</span> (logg <span class="sc">-</span> hull<span class="sc">$</span>hx[j]) <span class="sc">/</span> hull<span class="sc">$</span>hp[j]</span>
+<span id="cb13-13"><a href=""></a>    }</span>
+<span id="cb13-14"><a href=""></a>    <span class="fu">c</span>(<span class="at">y =</span> <span class="fu">unname</span>(y), <span class="at">logg =</span> <span class="fu">unname</span>(logg))</span>
+<span id="cb13-15"><a href=""></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="the-ars-loop" class="slide level2 smaller fullcode">
+<h2>The ARS Loop</h2>
+<div class="cell" data-layout-align="center">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb14-1"><a href=""></a><span class="do">### ARS for Y = log X, X ~ Gamma(alpha, 1) truncated to (l, u):</span></span>
+<span id="cb14-2"><a href=""></a><span class="do">### h(y) = alpha*y - exp(y) is concave for every alpha &gt; 0</span></span>
+<span id="cb14-3"><a href=""></a>ars_loggamma <span class="ot">&lt;-</span> <span class="cf">function</span>(n, alpha, <span class="at">l =</span> <span class="dv">0</span>, <span class="at">u =</span> <span class="cn">Inf</span>) {</span>
+<span id="cb14-4"><a href=""></a>    a <span class="ot">&lt;-</span> <span class="fu">log</span>(l); b <span class="ot">&lt;-</span> <span class="fu">log</span>(u); m <span class="ot">&lt;-</span> <span class="fu">log</span>(alpha)       <span class="co"># m = mode of h</span></span>
+<span id="cb14-5"><a href=""></a>    h <span class="ot">&lt;-</span> <span class="cf">function</span>(y) alpha <span class="sc">*</span> y <span class="sc">-</span> <span class="fu">exp</span>(y)</span>
+<span id="cb14-6"><a href=""></a>    hprime <span class="ot">&lt;-</span> <span class="cf">function</span>(y) alpha <span class="sc">-</span> <span class="fu">exp</span>(y)</span>
+<span id="cb14-7"><a href=""></a>    <span class="do">### starting points: an infinite end needs a tangent sloping downhill</span></span>
+<span id="cb14-8"><a href=""></a>    <span class="do">### towards it, i.e. a point left of the mode if a = -Inf, right if b = Inf</span></span>
+<span id="cb14-9"><a href=""></a>    lo <span class="ot">&lt;-</span> <span class="cf">if</span> (<span class="fu">is.finite</span>(a)) a <span class="cf">else</span> <span class="fu">min</span>(b, m) <span class="sc">-</span> <span class="dv">1</span></span>
+<span id="cb14-10"><a href=""></a>    hi <span class="ot">&lt;-</span> <span class="cf">if</span> (<span class="fu">is.finite</span>(b)) b <span class="cf">else</span> <span class="fu">max</span>(a, m) <span class="sc">+</span> <span class="dv">1</span></span>
+<span id="cb14-11"><a href=""></a>    hull <span class="ot">&lt;-</span> <span class="fu">build_hull</span>(lo <span class="sc">+</span> (hi <span class="sc">-</span> lo) <span class="sc">*</span> <span class="fu">c</span>(<span class="fl">0.1</span>, <span class="fl">0.5</span>, <span class="fl">0.9</span>), h, hprime, a, b)</span>
+<span id="cb14-12"><a href=""></a>    y <span class="ot">&lt;-</span> <span class="fu">numeric</span>(n); got <span class="ot">&lt;-</span> <span class="dv">0</span>; proposed <span class="ot">&lt;-</span> <span class="dv">0</span></span>
+<span id="cb14-13"><a href=""></a>    <span class="cf">while</span> (got <span class="sc">&lt;</span> n) {</span>
+<span id="cb14-14"><a href=""></a>        d <span class="ot">&lt;-</span> <span class="fu">sample_hull</span>(hull); proposed <span class="ot">&lt;-</span> proposed <span class="sc">+</span> <span class="dv">1</span></span>
+<span id="cb14-15"><a href=""></a>        <span class="cf">if</span> (<span class="fu">log</span>(<span class="fu">runif</span>(<span class="dv">1</span>)) <span class="sc">&lt;=</span> <span class="fu">h</span>(d[<span class="st">"y"</span>]) <span class="sc">-</span> d[<span class="st">"logg"</span>]) {</span>
+<span id="cb14-16"><a href=""></a>            got <span class="ot">&lt;-</span> got <span class="sc">+</span> <span class="dv">1</span>; y[got] <span class="ot">&lt;-</span> d[<span class="st">"y"</span>]</span>
+<span id="cb14-17"><a href=""></a>        } <span class="cf">else</span> {                                   <span class="co"># rejected: add a tangent there</span></span>
+<span id="cb14-18"><a href=""></a>            hull <span class="ot">&lt;-</span> <span class="fu">build_hull</span>(<span class="fu">c</span>(hull<span class="sc">$</span>x, d[<span class="st">"y"</span>]), h, hprime, a, b)</span>
+<span id="cb14-19"><a href=""></a>        }</span>
+<span id="cb14-20"><a href=""></a>    }</span>
+<span id="cb14-21"><a href=""></a>    <span class="fu">list</span>(<span class="at">x =</span> <span class="fu">exp</span>(y), <span class="at">y =</span> y, <span class="at">accept =</span> n <span class="sc">/</span> proposed, <span class="at">tangents =</span> <span class="fu">length</span>(hull<span class="sc">$</span>x))</span>
+<span id="cb14-22"><a href=""></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="checking-the-sampler" class="slide level2 smaller">
+<h2>Checking the Sampler</h2>
+<p>The true truncated mean follows from <span class="math inline">x\,\text{dgamma}(x;\alpha)=\alpha\,\text{dgamma}(x;\alpha+1)</span>: <span class="math display">E(X\mid l&lt;X&lt;u)=\alpha\,\frac{P_{\alpha+1}(l,u)}{P_\alpha(l,u)},\qquad P_\alpha(l,u)=P(l&lt;X&lt;u),\ X\sim\text{Gamma}(\alpha,1)</span></p>
+<div class="cell" data-layout-align="center">
+<div class="cell-output-display">
+<table class="caption-top">
+<colgroup>
+<col style="width: 8%">
+<col style="width: 7%">
+<col style="width: 5%">
+<col style="width: 16%">
+<col style="width: 13%">
+<col style="width: 14%">
+<col style="width: 17%">
+<col style="width: 16%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: right;">alpha</th>
+<th style="text-align: right;">l</th>
+<th style="text-align: right;">u</th>
+<th style="text-align: right;">acceptance</th>
+<th style="text-align: right;">tangents</th>
+<th style="text-align: right;">true E(X)</th>
+<th style="text-align: right;">sample mean</th>
+<th style="text-align: right;">KS p-value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">0.05</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: right;">Inf</td>
+<td style="text-align: right;">0.9966</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">0.0500</td>
+<td style="text-align: right;">0.0509</td>
+<td style="text-align: right;">0.867</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">0.30</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: right;">Inf</td>
+<td style="text-align: right;">0.9956</td>
+<td style="text-align: right;">25</td>
+<td style="text-align: right;">0.3000</td>
+<td style="text-align: right;">0.2979</td>
+<td style="text-align: right;">0.465</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">0.30</td>
+<td style="text-align: right;">1.0</td>
+<td style="text-align: right;">Inf</td>
+<td style="text-align: right;">0.9966</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">1.7583</td>
+<td style="text-align: right;">1.7602</td>
+<td style="text-align: right;">0.952</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">0.50</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">0.9958</td>
+<td style="text-align: right;">24</td>
+<td style="text-align: right;">0.3869</td>
+<td style="text-align: right;">0.3889</td>
+<td style="text-align: right;">0.543</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">2.00</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">0.9972</td>
+<td style="text-align: right;">17</td>
+<td style="text-align: right;">1.5828</td>
+<td style="text-align: right;">1.5839</td>
+<td style="text-align: right;">0.745</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">5.00</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0.9986</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">0.8118</td>
+<td style="text-align: right;">0.8102</td>
+<td style="text-align: right;">0.666</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">15.0</td>
+<td style="text-align: right;">Inf</td>
+<td style="text-align: right;">0.9982</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">16.0000</td>
+<td style="text-align: right;">16.0023</td>
+<td style="text-align: right;">0.989</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<p>The acceptance rate is above 99% after a dozen or two tangents, and the sample means match the exact truncated means.</p>
+</section>
+<section id="draws-on-both-scales" class="slide level2">
+<h2>Draws on Both Scales</h2>
+<div class="cell" data-layout-align="center">
+<div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure>
+<p><img data-src="Lec_10_Rejection_sampling_files/figure-revealjs/unnamed-chunk-20-1.png" class="quarto-figure quarto-figure-center" width="960" height="660"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>Top: draws of <span class="math inline">Y=\log X</span> (log-concave). Bottom: the same draws as <span class="math inline">X=e^Y</span>. The <a href="../shinylive_apps/app_ars-loggamma.html" target="_blank">ARS on <span class="math inline">\log X</span> app</a> runs this sampler one proposal at a time.</p>
+</section></section>
+<section>
+<section id="summary" class="title-slide slide level1 center">
+<h1>8. Summary</h1>
+
 </section>
 <section id="summary-and-limitations" class="slide level2">
 <h2>Summary and Limitations</h2>
 <ul>
-<li>Rejection sampling turns draws from an envelope <span class="math inline">g\ge f</span> into exact iid draws from <span class="math inline">f</span>, using only the ratio <span class="math inline">f/g</span>; normalizing constants are not needed</li>
-<li>Geometric view: uniform points under <span class="math inline">g</span>, keep those under <span class="math inline">f</span></li>
-<li>Efficiency <span class="math inline">=\int f(x)\,dx\big/\!\int g(x)\,dx</span>; the envelope should be as tight as possible while remaining easy to sample</li>
-<li>Adaptive rejection sampling builds and refines the envelope automatically for log-concave <span class="math inline">f</span></li>
-<li>Limitations: an envelope with a bounded ratio <span class="math inline">g/f</span> may not exist (heavier tails in <span class="math inline">f</span> than in <span class="math inline">g</span>); in high dimensions the acceptance rate typically decays exponentially with dimension. These limitations motivate importance sampling and Markov chain Monte Carlo (next lectures)</li>
+<li>Rejection sampling turns draws from an envelope <span class="math inline">g\ge f</span> into <strong>exact</strong> iid draws from <span class="math inline">f</span>, using only the ratio <span class="math inline">f/g</span></li>
+<li>Geometric view: uniform points under <span class="math inline">g</span>, keep those under <span class="math inline">f</span>; efficiency is the ratio of the two areas</li>
+<li>A good envelope is tight and easy to sample; finding one by hand requires matching the target’s tails and curvature</li>
+<li>ARS automates the envelope for any log-concave target, tightening it on every rejection</li>
+<li>A target that is not log-concave can often be made so by a change of variable (ARS on <span class="math inline">\log X</span> for the Gamma)</li>
+<li>Limitations: a bounded <span class="math inline">g/f</span> may not exist when <span class="math inline">f</span> has heavier tails than any convenient <span class="math inline">g</span>; in high dimensions the acceptance rate typically decays exponentially. These motivate <strong>importance sampling</strong> and <strong>Markov chain Monte Carlo</strong></li>
 </ul>
 
 </section></section>

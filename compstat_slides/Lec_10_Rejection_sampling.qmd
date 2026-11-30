@@ -10,6 +10,7 @@ number-sections: false
 #| include: false
 set.seed(812)
 knitr::opts_chunk$set(echo = FALSE, fig.align = "center")
+library(ars)
 library(latex2exp)
 ```
 
@@ -17,203 +18,394 @@ library(latex2exp)
 
 ## Review: Monte Carlo Integration
 
-To compute
-$$I = \int a(\theta)\,f(\theta)\,d\theta = E_f\big[a(\theta)\big], \qquad \theta\sim f(\theta)$$
+Monte Carlo integration estimates
+$$E_f[a(\theta)] = \int a(\theta)\,f(\theta)\,d\theta
+\qquad\text{from iid draws}\qquad \theta_1,\ldots,\theta_n \sim f$$
 
-draw $\theta_1,\ldots,\theta_N \overset{iid}{\sim} f$ and use
-$$\hat I = \frac1N\sum_{i=1}^N a(\theta_i)$$
+**The catch** is the sampling step itself:
 
-**The catch**: we need to draw from $f$. For standard distributions R has `rnorm`, `rgamma`, etc. For a posterior $f(\theta)\propto L(\theta)\pi(\theta)$ we typically know $f$ only up to a normalizing constant and there is no built-in sampler.
+- R has built-in samplers for standard families
+- a posterior $f(\theta)\propto L(\theta)\pi(\theta)$ is typically known only up to a constant, and there is no generic way to draw from it directly
 
-**Rejection sampling** produces exact iid draws from $f$ using draws from an easier distribution $g$.
+**Rejection sampling** produces *exact* iid draws from $f$ using draws from an easier distribution $g$: *reject, reweight, repeat*.
 
-## The Envelope
+```{=html}
+<style>
+.reveal .fullcode pre, .reveal .fullcode pre code { max-height: none; }
+</style>
+```
+
+# 2. The Envelope and the Algorithm
+
+## The Envelope Condition
 
 Suppose we can find a function $g(x)$ such that
 
-- $g(x)\ge f(x)$ for all $x$ (an **envelope** of $f$), and
-- we can sample from the density $g(x)\big/\!\int g(x)\,dx$
+- $g(x)\ge f(x)$ for every $x$ (an **envelope** of $f$), and
+- we can sample from the normalized density $g(x)/A_g$, where $A_g=\int g(x)\,dx$
 
-Neither $f$ nor $g$ needs to be normalized: $f$ may be an unnormalized posterior and $g$ a scaled density $M\,g_0(x)$.
+Neither $f$ nor $g$ needs to be normalized:
 
-**Overall acceptance rate**
-$$\frac{\int_{-\infty}^{\infty} f(x)\,dx}{\int_{-\infty}^{\infty} g(x)\,dx} = \frac{\text{area under } f}{\text{area under } g}$$
+- $f$ may be an unnormalized posterior with unknown area $A_f=\int f(x)\,dx$
+- $g$ may be a scaled density $M\,g_0(x)$ for a sampler $g_0$ we already have
 
-A tight envelope wastes few draws; a loose one wastes many.
+The acceptance rate will turn out to be $A_f/A_g$. The design problem is to find a $g$ that is both **easy to sample** and **close to** $f$.
 
-## The Envelope (Continued)
+## Uniform Points Under a Curve
+
+For $h\ge0$ with finite area $A_h=\int h(x)\,dx$, the region under its graph is
+$$S_h=\{(x,v): 0<v<h(x)\}$$
+
+A point $(X,V)$ **uniform on $S_h$** has joint density $1/A_h$ on $S_h$ and $0$ elsewhere.
+
+**Theorem (uniform under a curve).** Let $h\ge0$ with $0<A_h<\infty$.
+
+(a) If $(X,V)$ is uniform on $S_h$, then the marginal density of $X$ is $h(x)/A_h$.
+
+(b) Conversely, if $X$ has density $h(x)/A_h$ and, given $X$, $V\sim\text{Unif}(0,h(X))$, then $(X,V)$ is uniform on $S_h$.
+
+## Proof of the Theorem
+
+**(a)** Integrate the joint density over $v$. For fixed $x$, the point $(x,v)$ lies in $S_h$ exactly when $0<v<h(x)$, so
+$$p_X(x)=\int_0^{h(x)}\frac{1}{A_h}\,dv=\frac{h(x)}{A_h}$$
+
+**(b)** The joint density is the marginal of $X$ times the conditional of $V$ given $X$:
+$$p(x,v)=\frac{h(x)}{A_h}\cdot\frac{1}{h(x)}\,\mathbf{1}\{0<v<h(x)\}=\frac{1}{A_h}\,\mathbf{1}\{(x,v)\in S_h\}$$
+
+which is the uniform density on $S_h$. $\blacksquare$
+
+- (a): the density of $X$ at $x$ is proportional to the **height** of the region at $x$; a tall column holds more points
+- (b): a way to fill $S_h$ uniformly using a sampler for $h/A_h$
+
+## Illustration of the Theorem
 
 ```{r}
-#| fig-width: 9
-#| fig-height: 4.8
-par(mar = c(4, 4, 1, 1))
-f <- function(x) 0.9 * dgamma(x, 3, 1.2)
-g <- function(x) 0.9 * 1.9 * dgamma(x, 2.5, 0.9)
-xs <- seq(0, 12, length.out = 400)
-plot(xs, g(xs), type = "n", ylim = c(0, 0.45), xlab = "x", ylab = "")
-polygon(c(xs, rev(xs)), c(g(xs), rep(0, 400)), col = adjustcolor("steelblue", 0.35), border = NA)
-polygon(c(xs, rev(xs)), c(f(xs), rep(0, 400)), col = adjustcolor("firebrick", 0.45), border = NA)
-lines(xs, g(xs), col = "steelblue", lwd = 3); lines(xs, f(xs), col = "firebrick", lwd = 3)
-x0 <- 5.5; segments(x0, 0, x0, g(x0), col = "forestgreen", lwd = 3)
-points(rep(x0, 2), c(f(x0), g(x0)), pch = 19, col = "darkorange", cex = 1.3)
-text(x0, f(x0), "f(x)", pos = 4, col = "darkorange"); text(x0, g(x0), "g(x)", pos = 4, col = "darkorange")
-legend("topright", bty = "n", fill = adjustcolor(c("steelblue", "firebrick"), 0.4), border = NA,
-       legend = c("area under envelope g", "area under target f"))
+#| fig-width: 10
+#| fig-height: 3.8
+#| out-width: "100%"
+g_demo <- function(x) exp(0.5 - abs(x))
+A_g <- 2 * exp(0.5)                      # area under g
+xs <- seq(-6, 6, length.out = 500)
+### sampler for the normalized g, a Laplace(0, 1) density, by inverse CDF
+rlaplace <- function(n) { u <- runif(n); ifelse(u < 0.5, log(2 * u), -log(2 * (1 - u))) }
+
+set.seed(2)
+### part (a): uniform points in a box, kept if under g
+nb <- 30000
+xb <- runif(nb, -6, 6); vb <- runif(nb, 0, exp(0.5))
+keep <- vb < g_demo(xb); xa <- xb[keep]; va <- vb[keep]
+### part (b): X ~ g / A_g, then V | X ~ Unif(0, g(X))
+nshow <- 800
+xr <- rlaplace(nshow); vr <- runif(nshow) * g_demo(xr)
+
+par(mfrow = c(1, 3), mar = c(4, 4, 2.2, 1))
+plot(xs, g_demo(xs), type = "l", lwd = 3, col = "steelblue", ylim = c(0, 1.7),
+     xlab = "x", ylab = "v", main = "(a) uniform on S_g, from a box")
+points(xa[1:nshow], va[1:nshow], pch = 19, cex = 0.45, col = adjustcolor("black", 0.6))
+hist(xa, breaks = seq(-6, 6, by = 0.3), freq = FALSE, col = "grey75", border = "white",
+     xlab = "x", main = "(a) histogram of X vs g(x) / A_g")
+lines(xs, g_demo(xs) / A_g, lwd = 3, col = "steelblue")
+plot(xs, g_demo(xs), type = "l", lwd = 3, col = "steelblue", ylim = c(0, 1.7),
+     xlab = "x", ylab = "v", main = "(b) X ~ g / A_g, V | X ~ Unif(0, g(X))")
+points(xr, vr, pch = 19, cex = 0.45, col = adjustcolor("black", 0.6))
 ```
 
-At each $x$, the ratio $r = f(x)/g(x)\in[0,1]$ is the fraction of the green segment lying under $f$; a proposal at $x$ is kept with probability $r$.
+$g(x)=e^{1/2-|x|}$, with area $A_g=2e^{1/2}$.
 
-# 2. The Algorithm
+- **Left:** uniform points in a box, kept if under $g$, so uniform on $S_g$
+- **Middle:** the histogram of their $x$-coordinates matches $g(x)/A_g$, as in (a)
+- **Right:** $X\sim g/A_g$, then $V\sim\text{Unif}(0,g(X))$, as in (b); they fill $S_g$ in the same way
 
-## Rejection Sampling
+## The Algorithm in Two Forms {.smaller}
 
-**Input**: target $f$, envelope $g\ge f$ with a sampler for $g(x)\big/\!\int g(x)\,dx$.
+:::: {.columns}
+::: {.column width="50%"}
+**Form 1 (ratio form).** Repeat until acceptance:
 
-For $i = 1,\ldots,n$, repeat until acceptance:
+1. Draw $X\sim g(x)/A_g$
+2. Draw $U\sim\text{Unif}(0,1)$
+3. If $U<f(X)/g(X)$, accept $X$; otherwise return to step 1
+:::
+::: {.column width="50%"}
+**Form 2 (geometric form).** Repeat until acceptance:
 
-1. Draw $x\sim g(x)\big/\!\int g(x)\,dx$
-2. Compute $r = f(x)/g(x)$
-3. Draw $U\sim\text{Unif}(0,1)$
-4. If $U < r$, accept: set $x_i = x$; otherwise return to step 1
+1. Draw $X\sim g(x)/A_g$
+2. Draw $V\sim\text{Unif}(0,g(X))$, e.g. $V=U\,g(X)$
+3. If $V<f(X)$, i.e. $(X,V)\in S_f$, accept $X$; otherwise return to step 1
+:::
+::::
 
-Output: $x_1,\ldots,x_n \overset{iid}{\sim} f(x)\big/\!\int f(x)\,dx$.
+The two forms are the same algorithm, since with $V=U\,g(X)$,
+$$V<f(X)\iff U<\frac{f(X)}{g(X)}$$
 
-- The number of proposals per accepted draw is Geometric with mean $\int g(x)\,dx\big/\!\int f(x)\,dx$
-- Only ratios $f/g$ are needed, so unknown normalizing constants cancel as long as $g\ge f$ holds for the versions used
+- Form 1 is how the sampler is usually coded; Form 2 explains why it works
+- Both evaluate $f$ and $g$ only at the proposed point, so unknown normalizing constants do not matter, as long as the functions *actually used* satisfy $g\ge f$
 
-## Alternative Description: Points Under a Curve {.smaller}
+## Why the Retained Points Have Density $f$
 
-Repeat until acceptance:
+By part (b), steps 1–2 of Form 2 make $(X,V)$ uniform on $S_g$. Since $g\ge f$, $S_f\subset S_g$, and step 3 keeps the point only when it lands in $S_f$. So for any set $B\subseteq S_f$,
+$$P\{(X,V)\in B\mid\text{accept}\}
+=\frac{P\{(X,V)\in B\}}{P\{(X,V)\in S_f\}}
+=\frac{\text{area}(B)/A_g}{A_f/A_g}
+=\frac{\text{area}(B)}{A_f}$$
 
-1. Draw $x\sim g$
-2. Draw $V\sim\text{Unif}\big(0,\,g(x)\big)$, i.e. $V = U\cdot g(x)$ with $U\sim\text{Unif}(0,1)$
-3. If $V < f(x)$, accept $x$; otherwise go back to 1
+So a retained $(X,V)$ is **uniform on $S_f$**. By part (a) with $h=f$, the retained $X$ has density $f(x)/A_f$. The draw is **exact**, not approximate. $\blacksquare$
 
-This is the same algorithm, since $V = U g(x) < f(x) \iff U < f(x)/g(x)$.
+**The cost.** Each proposal is accepted with probability
+$$P(\text{accept})=P\{(X,V)\in S_f\}=\frac{A_f}{A_g}$$
 
-**Why it works.** Steps 1–2 produce a point uniformly distributed in the region under $g$:
-$$(X,V)\sim\text{Unif}(G), \qquad G = \{(x,v): 0<v<g(x)\}$$
+Proposals are independent, so the number needed per accepted draw is geometric with mean $A_g/A_f$.
 
-Step 3 keeps the point only if it also lies in the region under $f$:
-$$F = \{(x,v): 0<v<f(x)\}\subset G$$
-
-A uniform point on $G$, conditioned on lying in $F$, is uniform on $F$. The $x$-coordinate of a uniform point on $F$ has density proportional to the height $f(x)$. $\blacksquare$
-
-## Alternative Description (Continued)
+## The Whole Picture
 
 ```{r}
-#| fig-width: 9
-#| fig-height: 4.8
-par(mar = c(4, 4, 1, 1))
-plot(xs, g(xs), type = "l", lwd = 3, col = "steelblue", ylim = c(0, 0.45), xlab = "x", ylab = "v")
-lines(xs, f(xs), lwd = 3, col = "firebrick")
-N <- 600; xp <- rgamma(N, 2.5, 0.9); vp <- runif(N) * g(xp); acc <- vp < f(xp)
+#| fig-width: 10
+#| fig-height: 4.6
+#| out-width: "100%"
+f_demo <- function(x) exp(-x^2 / 2)
+xs <- seq(-6, 6, length.out = 500)
+
+par(mfrow = c(1, 2), mar = c(4, 4, 2, 1))
+plot(xs, g_demo(xs), type = "n", ylim = c(0, 1.75), xlab = "x", ylab = "")
+polygon(c(xs, rev(xs)), c(g_demo(xs), rep(0, 500)), col = adjustcolor("steelblue", 0.3), border = NA)
+polygon(c(xs, rev(xs)), c(f_demo(xs), rep(0, 500)), col = adjustcolor("firebrick", 0.4), border = NA)
+lines(xs, g_demo(xs), col = "steelblue", lwd = 3); lines(xs, f_demo(xs), col = "firebrick", lwd = 3)
+legend("topright", bty = "n", fill = adjustcolor(c("steelblue", "firebrick"), 0.35), border = NA,
+       legend = c("area under envelope g", "area under target f"))
+
+set.seed(1)
+N <- 600
+xp <- rlaplace(N); vp <- runif(N) * g_demo(xp); acc <- vp < f_demo(xp)
+plot(xs, g_demo(xs), type = "l", lwd = 3, col = "steelblue", ylim = c(0, 1.75), xlab = "x", ylab = "v")
+lines(xs, f_demo(xs), lwd = 3, col = "firebrick")
 points(xp[!acc], vp[!acc], pch = 4, col = adjustcolor("gray40", 0.7), cex = 0.7)
 points(xp[acc], vp[acc], pch = 19, col = adjustcolor("firebrick", 0.7), cex = 0.7)
 legend("topright", bty = "n", pch = c(19, 4), col = c("firebrick", "gray40"),
        legend = c(sprintf("accepted (%d)", sum(acc)), sprintf("rejected (%d)", sum(!acc))))
-mtext(sprintf("acceptance rate: observed %.2f, theoretical %.2f", mean(acc), 1 / 1.9), side = 3, line = -1.2, cex = 0.9)
 ```
 
-Points are uniform under $g$ (all markers); the accepted ones (red) are uniform under $f$, and their $x$-coordinates are draws from $f$.
+Target $f(x)=e^{-x^2/2}$ under the Laplace envelope $g(x)=e^{1/2-|x|}$. The accepted points (red) are uniform under $f$. Here $A_f=\sqrt{2\pi}\approx2.507$ and $A_g=2e^{1/2}\approx3.297$, so about $76\%$ of proposals are accepted.
 
-## Proof via the Distribution Function
+# 3. Example 1: Normal from a Laplace Envelope
 
-For any $t$,
-$$
-\begin{aligned}
-P(X\le t\mid \text{accept})
-&= \frac{P(X\le t,\ U<f(X)/g(X))}{P(U<f(X)/g(X))} \\[4pt]
-&= \frac{\displaystyle\int_{-\infty}^t \frac{f(x)}{g(x)}\cdot\frac{g(x)}{\int g(x)\,dx}\,dx}
-        {\displaystyle\int_{-\infty}^{\infty} \frac{f(x)}{g(x)}\cdot\frac{g(x)}{\int g(x)\,dx}\,dx}
-= \frac{\int_{-\infty}^t f(x)\,dx}{\int_{-\infty}^{\infty} f(x)\,dx}
-\end{aligned}
-$$
+## Target and Envelope
 
-which is the distribution function of the normalized $f$. The denominator, $P(\text{accept}) = \int f(x)\,dx\big/\!\int g(x)\,dx$, is the acceptance rate stated earlier.
+**Target:** the unnormalized standard normal density $f(x)=e^{-x^2/2}$, with $A_f=\sqrt{2\pi}$.
 
-## Example 1: A Uniform Target {.smaller}
+**Envelope:** a scaled Laplace (double-exponential) density
+$$g(x)=e^{1/2-|x|}=2e^{1/2}\,g_0(x),\qquad g_0(x)=\tfrac12e^{-|x|},\qquad A_g=2e^{1/2}$$
 
-$$f(x) = 2\,I\big(0\le x\le\tfrac12\big), \qquad g(x) = 2\,I(0\le x\le1)$$
+$g_0$ is the standard Laplace density, sampled by inversion.
 
-Steps:
+**$g\ge f$ for every $x$:**
+$$\log g(x)-\log f(x)=\tfrac12-|x|+\tfrac{x^2}{2}=\tfrac12\big(|x|-1\big)^2\ge0,$$
+with equality at $|x|=1$. The constant $e^{1/2}$ is the smallest that works: with $e^{a-|x|}$ the gap at $|x|=1$ is $a-\tfrac12<0$ when $a<\tfrac12$. $\blacksquare$
 
-1. $X\sim\text{Unif}(0,1)$ (the density $g(x)\big/\!\int g(x)\,dx$)
-2. $U\sim\text{Unif}(0,1)$
-3. $r = f(X)/g(X) = \begin{cases}1, & X\le\tfrac12\\ 0, & X>\tfrac12\end{cases}$; accept if $U<r$
+**Exact acceptance rate:**
+$$P(\text{accept})=\frac{\sqrt{2\pi}}{2e^{1/2}}\approx0.760$$
 
-Since $r\in\{0,1\}$, step 3 reduces to: **accept if $X\le\tfrac12$, otherwise redraw**. The accepted draws are $\text{Unif}(0,\tfrac12)$, as they should be.
-
-Acceptance rate: $\dfrac{\int f(x)\,dx}{\int g(x)\,dx} = \dfrac{1}{2}$.
-
-A looser envelope, e.g. $g_2(x) = 2\,I(0\le x\le 2)$, still works but accepts only $1/4$ of the proposals.
-
-## Example 1 (Continued)
-
-```{r}
-#| fig-width: 9
-#| fig-height: 4.2
-par(mar = c(4, 4, 1, 1))
-plot(NA, xlim = c(-0.1, 2.1), ylim = c(0, 2.4), xlab = "x", ylab = "")
-rect(0, 0, 2, 2, col = adjustcolor("purple", 0.12), border = "purple", lwd = 2)
-rect(0, 0, 1, 2, col = adjustcolor("steelblue", 0.25), border = "steelblue", lwd = 3)
-rect(0, 0, 0.5, 2, col = adjustcolor("firebrick", 0.35), border = "firebrick", lwd = 3)
-xp <- runif(40); yp <- runif(40, 0, 2)
-points(xp, yp, pch = ifelse(xp <= 0.5, 19, 4), col = ifelse(xp <= 0.5, "firebrick", "gray30"))
-legend("topright", bty = "n", lwd = c(3, 3, 2), col = c("firebrick", "steelblue", "purple"),
-       legend = TeX(c(r"($f(x) = 2 I(0 \leq x \leq 1/2)$)", r"($g(x) = 2 I(0 \leq x \leq 1)$)", r"($g_2(x) = 2 I(0 \leq x \leq 2)$)")))
-```
-
-## Example 2: Normal from a Double Exponential Envelope
-
-Target $f(x) = e^{-x^2/2}$ (unnormalized $N(0,1)$). Proposal density $g_0(x) = \tfrac12 e^{-|x|}$ (Laplace), easy to sample by inversion. Since $e^{-x^2/2}\le e^{1/2 - |x|}$ (equality at $|x|=1$), the envelope
-$$g(x) = 2e^{1/2}\,g_0(x) = e^{1/2-|x|} \ \ge\ f(x)$$
-
-works, with acceptance rate $\int f(x)\,dx\big/\!\int g(x)\,dx = \sqrt{2\pi}\big/(2e^{1/2}) \approx 0.76$.
+## Implementation {.smaller}
 
 ```{r}
 #| echo: true
+f_demo <- function(x) exp(-x^2 / 2); g_demo <- function(x) exp(0.5 - abs(x))
 rlaplace <- function(n) { u <- runif(n); ifelse(u < 0.5, log(2 * u), -log(2 * (1 - u))) }
-f <- function(x) exp(-x^2 / 2); g <- function(x) exp(0.5 - abs(x))
-rnorm_reject <- function(n) { out <- numeric(0); tries <- 0
-  while (length(out) < n) { x <- rlaplace(n); tries <- tries + n
-    out <- c(out, x[runif(n) < f(x) / g(x)]) }
-  list(x = out[1:n], acceptance = n / tries) }
-res <- rnorm_reject(1e5); c(mean = mean(res$x), sd = sd(res$x), acceptance = res$acceptance)
+rnorm_reject <- function(n) {
+    out <- numeric(0); tries <- 0
+    while (length(out) < n) {
+        m <- n - length(out)
+        x <- rlaplace(m); tries <- tries + m
+        out <- c(out, x[runif(m) < f_demo(x) / g_demo(x)])
+    }
+    list(x = out, acceptance = n / tries)
+}
+set.seed(2)
+res <- rnorm_reject(2e5)
+knitr::kable(data.frame(
+    quantity = c("acceptance rate", "sample mean", "sample sd"),
+    theoretical = c(sqrt(2 * pi) / (2 * sqrt(exp(1))), 0, 1),
+    simulated = c(res$acceptance, mean(res$x), sd(res$x))
+), digits = 4)
 ```
 
-## Example 2 (Continued)
+About 3 in 4 proposals are kept. The [Laplace-envelope app](../shinylive_apps/app_rejection.html){target="_blank"} shows that a looser envelope still gives exact draws but rejects more of them.
+
+# 4. Example 2: Sampling a Gamma Distribution
+
+## Target and Envelope {.smaller}
+
+For $\text{Gamma}(\alpha,1)$ with $\alpha>1$, write $m=\alpha-1>0$ for the mode and $c=2\alpha-1=2m+1$.
+
+**Target** (the kernel, without $1/\Gamma(\alpha)$):
+$$f(x)=x^{m}e^{-x},\quad x>0,\qquad A_f=\Gamma(\alpha),\qquad \max f=f(m)=m^me^{-m}$$
+
+**Envelope:** a Cauchy-shaped curve centred at the mode, touching $f$ there:
+$$g(x)=\frac{m^me^{-m}}{1+(x-m)^2/c},\quad x\in\mathbb{R},\qquad A_g=m^me^{-m}\,\pi\sqrt{c}$$
+
+- Normalized, $g$ is the density of $m+\sqrt{c}\,C$ with $C$ standard Cauchy, so sampling needs only `rcauchy`
+- The heavy Cauchy tails ($\sim x^{-2}$) keep $g$ above the exponentially decaying $f$; a normal-shaped envelope would eventually fall below it
+
+## Proof that $g\ge f$ {.smaller}
+
+For $x\le0$, $f=0$. For $x>0$ consider the log gap
+$$D(x)=\log g(x)-\log f(x)=m\log m-m-\log\Big(1+\tfrac{(x-m)^2}{c}\Big)-m\log x+x$$
+
+Clearly $D(m)=0$. Differentiating,
+$$D'(x)=1-\frac{m}{x}-\frac{2(x-m)}{c+(x-m)^2}
+=\frac{(x-m)\big[c+(x-m)^2-2x\big]}{x\,\big(c+(x-m)^2\big)}$$
+
+With $c=2m+1$ the bracket is a perfect square, $(x-m-1)^2\ge0$, so
+$$D'(x)=\frac{(x-m)(x-m-1)^2}{x\,\big(c+(x-m)^2\big)}$$
+
+has the sign of $x-m$. So $D$ decreases on $(0,m)$, increases on $(m,\infty)$, and $D(x)\ge D(m)=0$. $\blacksquare$
+
+This is where $c=2\alpha-1$ comes from: it turns the bracket into a square.
+
+## Acceptance Rate
+
+$$P(\text{accept})=\frac{A_f}{A_g}=\frac{\Gamma(\alpha)}{\pi\sqrt{2\alpha-1}\;(\alpha-1)^{\alpha-1}e^{-(\alpha-1)}}$$
+
+- $e/(\pi\sqrt3)\approx0.50$ at $\alpha=2$
+- by Stirling's formula it rises to $1/\sqrt{\pi}\approx0.564$ as $\alpha\to\infty$
+
+The target and envelope on the log scale:
+
+```{r}
+#| echo: true
+### log Gamma kernel f(x) = x^(alpha-1) exp(-x), without 1/Gamma(alpha)
+log_f_gamma <- function(x, alpha) (alpha - 1) * log(x) - x
+### log of the Cauchy-shaped envelope g, which touches f at the mode alpha - 1
+log_g_gamma <- function(x, alpha) {
+    (alpha - 1) * (log(alpha - 1) - 1) - log(1 + (x - (alpha - 1))^2 / (2 * alpha - 1))
+}
+```
+
+## Checking the Envelope Numerically {.smaller}
+
+Up to a constant, `log_g_gamma` is the log-density of $m+\sqrt{c}\,C$:
+
+```{r}
+#| echo: true
+x_check <- seq(0.1, 10, by = 0.37)
+alpha_check <- 3.3
+log_f_Y <- dcauchy((x_check - (alpha_check - 1)) / sqrt(2 * alpha_check - 1), log = TRUE) -
+    log(sqrt(2 * alpha_check - 1))
+range(log_g_gamma(x_check, alpha_check) - log_f_Y)   # constant across x confirms the claim
+```
+
+Minimum gap $\min_x\{\log g(x)-\log f(x)\}$, for the kernel $f$ and for `dgamma` $=f/\Gamma(\alpha)$:
+
+```{r}
+alphas_check <- c(1.1, 1.5, 1.9, 2.0, 2.5, 3, 4.5, 10)
+xv <- seq(1e-6, 60, length.out = 2e4)
+gap_kernel <- vapply(alphas_check, function(a) min(log_g_gamma(xv, a) - log_f_gamma(xv, a)), numeric(1))
+gap_dgamma <- vapply(alphas_check, function(a) min(log_g_gamma(xv, a) - dgamma(xv, a, log = TRUE)), numeric(1))
+knitr::kable(data.frame(alpha = alphas_check, gap_kernel = gap_kernel, gap_dgamma = gap_dgamma),
+             digits = 5, col.names = c("alpha", "min gap vs kernel f", "min gap vs dgamma"))
+```
+
+## What the Check Shows
+
+- Against the kernel the gap is $0$ for every $\alpha$, attained at the mode, as proved
+- Against `dgamma` it equals $-\log\Gamma(\alpha)$:
+    - negative for $1<\alpha<2$: $g$ would **not** cover the normalized density
+    - positive for $\alpha>2$: $g$ covers it with a wasted factor $\Gamma(\alpha)$, and the acceptance rate drops to $1/A_g$
+
+**Lesson:** $g\ge f$ must hold for the functions *actually used* in the ratio $f/g$. Here the right choice is the kernel, which needs no $\Gamma(\alpha)$ at all.
+
+## Sampling Function
+
+Batch and refill: generate a vector of candidates, vectorize the accept/reject test, keep the survivors, and top up only the shortfall.
+
+```{r}
+#| echo: true
+sample_gamma_rej <- function(n, alpha, max_tries = 2e6) {
+    out <- numeric(0); tries <- 0
+    while (length(out) < n) {
+        if (tries > max_tries) stop("acceptance rate too low: envelope is too loose")
+        m <- n - length(out)
+        x <- rcauchy(m) * sqrt(2 * alpha - 1) + (alpha - 1)
+        tries <- tries + m
+        x <- x[x > 0]                              # f = 0 for x <= 0: always rejected
+        keep <- log(runif(length(x))) < log_f_gamma(x, alpha) - log_g_gamma(x, alpha)
+        out <- c(out, x[keep])
+    }
+    structure(out[seq_len(n)], accept.rate = n / tries)
+}
+```
+
+## Test Cases and Efficiency
+
+```{r}
+#| echo: true
+acc_theory <- function(a) exp(lgamma(a) - log(pi) - 0.5 * log(2 * a - 1) - (a - 1) * (log(a - 1) - 1))
+set.seed(3)
+alphas_test <- c(1.2, 2.5, 4.5, 20)
+gamma_tests <- lapply(alphas_test, function(a) sample_gamma_rej(2000, a))
+knitr::kable(data.frame(
+    alpha = alphas_test,
+    accept_theory = acc_theory(alphas_test),
+    accept_rate = vapply(gamma_tests, attr, numeric(1), "accept.rate"),
+    ks_stat = mapply(function(x, a) suppressWarnings(ks.test(x, "pgamma", a))$statistic,
+                      gamma_tests, alphas_test)
+), digits = 4, col.names = c("alpha", "exact acceptance", "simulated acceptance",
+                             "KS statistic vs true Gamma"))
+```
+
+The simulated acceptance rate matches $A_f/A_g$, and the KS statistics show no departure from the Gamma distribution.
+
+## Q-Q Plots
+
+```{r}
+#| fig-width: 10
+#| fig-height: 3.8
+#| out-width: "100%"
+par(mfrow = c(1, 3), mar = c(4, 4, 2, 1))
+for (i in 1:3) {
+    a <- alphas_test[i]
+    qqplot(gamma_tests[[i]], rgamma(2000, a), xlab = "rejection sample", ylab = "rgamma sample",
+           main = sprintf("alpha = %g (accept %.1f%%)", a, 100 * attr(gamma_tests[[i]], "accept.rate")))
+    abline(0, 1, col = "firebrick", lwd = 2)
+}
+```
+
+- Rejection sampling never trades accuracy for speed; only speed changes with $\alpha$
+- About half of all proposals are rejected, so this envelope is less efficient than the Laplace envelope of Example 1; `rgamma` uses much tighter envelopes (Marsaglia & Tsang, 2000)
+
+The [Gamma rejection app](../shinylive_apps/app_gamma-rejection.html){target="_blank"} shows how the efficiency changes with $\alpha$.
+
+# 5. Adaptive Rejection Sampling
+
+## Log-Concavity and the Tangent Hull
+
+Designing an envelope by hand is the hard part. For a broad class of targets it can be automated.
+
+$f$ is **log-concave** if $\log f(x)$ is concave: the normal, the gamma with shape $\ge1$, the beta with both parameters $\ge1$, logistic-regression posteriors under normal priors, and any product of log-concave factors.
+
+A concave function lies below every tangent line. So for tangent lines $\ell_1,\ldots,\ell_k$ to $\log f$ at $x_1<\cdots<x_k$, the piecewise-linear **upper hull**
+$$\log g(x)=\min_j\ell_j(x)$$
+satisfies $\log g\ge\log f$ everywhere, hence $g\ge f$: an envelope built from a few tangent points and slopes.
+
+$g$ is piecewise-exponential, so its integral and inverse CDF are closed-form on each piece.
+
+## The Tangent-Line Inequality
+
+Let $h=\log f$ be concave and differentiable. For $t\in(0,1]$, concavity gives
+$$h\big(x_j+t(x-x_j)\big)\ge(1-t)\,h(x_j)+t\,h(x),$$
+which rearranges to
+$$\frac{h\big(x_j+t(x-x_j)\big)-h(x_j)}{t}\ge h(x)-h(x_j)$$
+
+Letting $t\to0$, the left side tends to $h'(x_j)(x-x_j)$, so
+$$h(x)\le h(x_j)+h'(x_j)(x-x_j)=\ell_j(x)$$
+
+This holds for every $j$, so $h(x)\le\min_j\ell_j(x)=\log g(x)$ and $f\le g$. $\blacksquare$
+
+## The Hull and the Envelope
 
 ```{r}
 #| fig-width: 10
 #| fig-height: 4.6
-par(mfrow = c(1, 2), mar = c(4, 4, 2, 1))
-curve(g, -4, 4, lwd = 3, col = "steelblue", ylab = "", main = "target and envelope", ylim = c(0, 1.7))
-curve(f, add = TRUE, lwd = 3, col = "firebrick")
-legend("topright", bty = "n", lwd = 3, col = c("firebrick", "steelblue"),
-       legend = TeX(c(r"($f(x) = e^{-x^2/2}$)", r"($g(x) = e^{1/2-|x|}$)")))
-hist(res$x, breaks = 60, freq = FALSE, col = "gray85", border = "white", main = "accepted draws vs N(0, 1)", xlab = "x")
-curve(dnorm, add = TRUE, lwd = 3, col = "firebrick")
-```
-
-# 3. Adaptive Rejection Sampling
-
-## Log-Concave Targets
-
-Finding a good envelope by hand is the hard part of rejection sampling. For a large class of targets it can be automated.
-
-$f$ is **log-concave** if $\log f(x)$ is a concave function. Many posteriors are: normal, gamma ($\alpha\ge1$), beta ($\alpha,\beta\ge1$), logistic-regression posteriors with normal priors, and any product of log-concave factors.
-
-**Key fact**: a concave function lies below every tangent line. So for tangent lines $\ell_1(x),\ell_2(x),\ldots$ to $\log f$ at points $x_1<x_2<\cdots$, the piecewise-linear upper hull
-$$\log g(x) = \min_j \ell_j(x) = \begin{cases}\ell_1(x), & x\in I_1\\ \ell_2(x), & x\in I_2\\ \ \vdots\end{cases}$$
-
-satisfies $\log g(x)\ge\log f(x)$, hence $g(x) = e^{\ell_j(x)}\ge f(x)$ on each piece $I_j$.
-
-## Log-Concave Targets (Continued)
-
-```{r}
-#| fig-width: 10
-#| fig-height: 4.6
+#| out-width: "100%"
 par(mfrow = c(1, 2), mar = c(4, 4, 2, 1))
 lf <- function(x) -(x - 0.5)^2 / 1.5 + 0.3 * x - 0.4   # concave log-density
 dlf <- function(x) -2 * (x - 0.5) / 1.5 + 0.3
@@ -231,26 +423,333 @@ lines(xs, exp(hull(xs)), lwd = 3, col = "steelblue")
 
 Left: tangents at three points bound the concave $\log f$ from above. Right: exponentiating gives a piecewise-exponential envelope $g\ge f$.
 
-## Sampling from the Piecewise-Exponential Envelope {.smaller}
+## The Adaptive Algorithm
 
-On piece $I_j = (z_{j-1}, z_j)$ the envelope is $g(x) = e^{a_j + b_j x}$, so its integral and CDF are closed-form:
-$$\int_{z_{j-1}}^{z_j} e^{a_j+b_j t}\,dt = \frac{e^{a_j}}{b_j}\big(e^{b_j z_j} - e^{b_j z_{j-1}}\big),
-\qquad F_g(x) = \frac{\int_{-\infty}^x g(t)\,dt}{\int_{-\infty}^{\infty} g(t)\,dt}$$
+**Adaptive rejection sampling** (Gilks & Wild, 1992) refines the hull as it goes:
 
-Draw from $g(x)\big/\!\int g(x)\,dx$ by **inverse CDF**: pick a piece with probability proportional to its area, then invert the exponential CDF within the piece.
-
-**Adaptive rejection sampling (Gilks & Wild, 1992)**
-
-1. Start with a few tangent points $x_1<\cdots<x_k$ (at least one on each side of the mode)
+1. Start with a few tangent points, at least one on each side of the mode
 2. Draw $x\sim g$, $U\sim\text{Unif}(0,1)$; accept if $U<f(x)/g(x)$
 3. Whenever a point is **rejected**, add it to the tangent set and rebuild the hull
 
-Each rejection tightens the envelope where it was loose, so the acceptance rate rises toward 1 as sampling proceeds. Only $\log f$ and its derivative are required (a derivative-free version uses secants).
+- Each rejection adds a tangent exactly where the envelope was loose, so the acceptance rate rises toward $1$
+- Only $\log f$ and its derivative are required (a derivative-free variant uses secants)
+- The `ars` package implements this for a user-supplied log-concave `f`
+
+# 6. Example 3: Truncated Normal by ARS
+
+## Target and Envelope
+
+$\log f(x)=-x^2/2$ is concave, and truncating to $(l,u)$ only shrinks the domain, so a truncated normal is log-concave.
+
+**Target:** $f(x)=e^{-x^2/2}\,\mathbf{1}\{l<x<u\}$, $\;h(x)=\log f(x)=-x^2/2$ on $(l,u)$.
+
+**Envelope:** with tangent points $x_1<\cdots<x_k$ in $[l,u]$,
+$$\ell_j(x)=-\tfrac{x_j^2}{2}-x_j(x-x_j)=\tfrac{x_j^2}{2}-x_jx$$
+
+Adjacent tangents cross at the midpoint $z_j=(x_j+x_{j+1})/2$. With $z_0=l$, $z_k=u$,
+$$g(x)=\exp\Big\{\tfrac{x_j^2}{2}-x_jx\Big\},\qquad z_{j-1}<x\le z_j,\quad j=1,\ldots,k$$
+
+Each piece is exponential in $x$, so $g$ is easy to integrate and to sample piece by piece.
+
+## Proof that $g\ge f$
+
+On the piece $z_{j-1}<x\le z_j$, $\log g(x)=\ell_j(x)$, and
+$$\ell_j(x)-h(x)=\tfrac{x_j^2}{2}-x_jx+\tfrac{x^2}{2}=\tfrac12(x-x_j)^2\ge0$$
+
+So $g\ge f$ on $(l,u)$. $\blacksquare$
+
+This $g$ is the same as the hull $\min_j\ell_j$: since
+$$\ell_j(x)-\ell_{j+1}(x)=(x_{j+1}-x_j)(x-z_j),$$
+tangent $j$ lies below tangent $j+1$ exactly when $x\le z_j$.
+
+## Two Samplers to Compare {.smaller}
+
+**Naive rejection:** sample the untruncated $N(0,1)$ and keep what falls in $(l,u)$.
+
+- the envelope is $g(x)=e^{-x^2/2}$ on all of $\mathbb{R}$, and $f/g$ is $1$ inside $(l,u)$ and $0$ outside
+- exactly correct, but the acceptance rate is $P(l<Z<u)\approx0$ for a window out in the tail
+
+```{r}
+#| echo: true
+### direct rejection sampling for a truncated normal: draw from N(0,1),
+### keep values inside [lb, ub]; vectorized batch-and-refill
+sample_tnorm_drs <- function(n, lb = -Inf, ub = Inf) {
+    out <- numeric(0)
+    while (length(out) < n) {
+        x <- rnorm(n - length(out))
+        out <- c(out, x[x >= lb & x <= ub])
+    }
+    out
+}
+```
+
+**ARS:** the hull is built from the *truncated* target, so it never proposes outside $[l,u]$.
+
+```{r}
+#| echo: true
+### adaptive rejection sampling via the ars package
+sample_tnorm_ars <- function(n, lb, ub) {
+    logf <- function(x) dnorm(x, log = TRUE)
+    fprima <- function(x) -x
+    ars(n, f = logf, fprima = fprima, x = c(lb, (lb + ub) / 2, ub),
+        lb = TRUE, ub = TRUE, xlb = lb, xub = ub)
+}
+```
+
+## Timing Comparison
+
+```{r}
+#| echo: true
+set.seed(4)
+n <- 1000
+windows <- list(c(-5, -4), c(-50, -40), c(100, 110))
+timing <- lapply(windows, function(w) {
+    t_ars <- system.time(sample_tnorm_ars(n, w[1], w[2]))["elapsed"]
+    t_naive <- if (w[1] > -10 && w[2] < 10) system.time(sample_tnorm_drs(n, w[1], w[2]))["elapsed"] else NA
+    c(lb = w[1], ub = w[2], ars_seconds = t_ars, naive_seconds = t_naive)
+})
+knitr::kable(do.call(rbind, timing), digits = 4,
+             col.names = c("lower bound", "upper bound", "ars (s)", "naive rejection (s)"))
+```
+
+For $[-50,-40]$ and $[100,110]$ the naive acceptance probability is astronomically small ($P(-50<Z<-40)$ is below $10^{-300}$), so it is left as `NA`; `ars` samples these windows in a fraction of a second.
+
+## Draws against the True Density
+
+```{r}
+#| fig-width: 10
+#| fig-height: 3.8
+#| out-width: "100%"
+### log(pnorm(ub) - pnorm(lb)), numerically stable even when the naive
+### difference underflows to 0 for windows far out in either tail
+log_pnorm_diff <- function(lb, ub) {
+    if (ub <= 0) {
+        log_pu <- pnorm(ub, log.p = TRUE); log_pl <- pnorm(lb, log.p = TRUE)
+        log_pu + log1p(-exp(log_pl - log_pu))
+    } else if (lb >= 0) {
+        log_su <- pnorm(ub, lower.tail = FALSE, log.p = TRUE)
+        log_sl <- pnorm(lb, lower.tail = FALSE, log.p = TRUE)
+        log_sl + log1p(-exp(log_su - log_sl))
+    } else {
+        log(pnorm(ub) - pnorm(lb))
+    }
+}
+tnorm_density <- function(x, lb, ub) exp(dnorm(x, log = TRUE) - log_pnorm_diff(lb, ub))
+
+par(mfrow = c(1, 3), mar = c(4, 4, 2, 1))
+set.seed(5)
+for (w in windows) {
+    x <- sample_tnorm_ars(n, w[1], w[2])
+    hist(x, breaks = 25, freq = FALSE, col = "steelblue", border = "white",
+         main = sprintf("[%g, %g]", w[1], w[2]), xlab = "x")
+    curve(tnorm_density(x, w[1], w[2]), add = TRUE, lwd = 3, col = "firebrick", n = 300)
+    if (identical(w, windows[[1]])) {
+        legend("topleft", bty = "n", lwd = 3, col = "firebrick", cex = 0.8,
+               legend = "true density")
+    }
+}
+```
+
+`ars` matches the target (red) wherever the window sits; only the cost per draw changes.
+
+The [truncated normal ARS app](../shinylive_apps/app_ars_normal.html){target="_blank"} shows the envelope improving as sampling proceeds.
+
+# 7. Example 4: Gamma by ARS on $\log X$
+
+## A Change of Variable
+
+The Gamma$(\alpha,1)$ log density $(\alpha-1)\log x-x$ has second derivative $-(\alpha-1)/x^2$: concave only when $\alpha\ge1$. For $\alpha<1$ ARS cannot be applied to $X$ directly.
+
+Let $Y=\log X$. By the Jacobian $dx/dy=e^y$,
+$$f_Y(y)\propto\exp\{h(y)\},\qquad h(y)=\alpha y-e^y,$$
+with $h'(y)=\alpha-e^y$ and $h''(y)=-e^y<0$. So $\log f_Y$ is concave for **every** $\alpha>0$.
+
+**Target:** for $X$ truncated to $(l,u)$, with $a=\log l$ and $b=\log u$,
+$$f(y)=\exp\{\alpha y-e^y\}\,\mathbf{1}\{a<y<b\}$$
+
+ARS samples $Y$, and $X=e^Y$ is then an exact Gamma draw.
+
+## Envelope
+
+With tangent points $y_1<\cdots<y_k$ in $(a,b)$,
+$$\ell_j(y)=h(y_j)+h'(y_j)(y-y_j)=(\alpha-e^{y_j})\,y+e^{y_j}(y_j-1)$$
+
+Adjacent tangents cross at
+$$z_j=\frac{e^{y_{j+1}}(y_{j+1}-1)-e^{y_j}(y_j-1)}{e^{y_{j+1}}-e^{y_j}},\qquad j=1,\ldots,k-1$$
+
+With $z_0=a$, $z_k=b$,
+$$g(y)=\exp\big\{(\alpha-e^{y_j})\,y+e^{y_j}(y_j-1)\big\},\qquad z_{j-1}<y\le z_j$$
+
+For $g$ to have finite area: if $a=-\infty$ the first piece must rise ($y_1<\log\alpha$); if $b=\infty$ the last piece must fall ($y_k>\log\alpha$).
+
+## Proof that $g\ge f$
+
+On the piece $z_{j-1}<y\le z_j$, $\log g(y)=\ell_j(y)$, and
+$$\ell_j(y)-h(y)=e^y-e^{y_j}-e^{y_j}(y-y_j)=e^{y_j}\big(e^t-1-t\big),\qquad t=y-y_j,$$
+which is $\ge0$ because $e^t\ge1+t$. So $g\ge f$ on $(a,b)$. $\blacksquare$
+
+As in Example 3, $g$ is the hull $\min_j\ell_j$, since $\ell_j(y)-\ell_{j+1}(y)=(e^{y_{j+1}}-e^{y_j})(y-z_j)$.
+
+## Why Write Our Own Sampler
+
+The `ars` package fails on this target when $\alpha<1$:
+
+- $\alpha=0.3$: draws of $\log X$ have mean about $-5.3$ instead of $E(\log X)=\psi(0.3)=-3.50$ ($\psi$ is the digamma function)
+- $\alpha=0.05$: repeated internal errors (`ifault = 5`) and still biased draws
+
+Both seem to come from the long, nearly linear left tail of $h$ ($h(y)\approx\alpha y$).
+
+Our sampler follows the three adaptive steps:
+
+- every rejected point becomes a new tangent
+- areas and inverse CDFs are computed on the log scale, so they cannot overflow or underflow
+- the squeeze test is left out, so every proposal costs one evaluation of $h$
+
+## The Hull {.smaller .fullcode}
+
+```{r}
+#| echo: true
+### tangent-line hull for a concave h on (a, b); a = -Inf and/or b = Inf allowed.
+### z holds the piece boundaries: a, the tangent intersections, b
+build_hull <- function(ys, h, hprime, a, b) {
+    ys <- sort(unique(ys)); hy <- h(ys); hpy <- hprime(ys); k <- length(ys)
+    z <- c(a, numeric(k - 1), b)
+    for (i in seq_len(k - 1))
+        z[i + 1] <- (hy[i + 1] - hy[i] - ys[i + 1] * hpy[i + 1] + ys[i] * hpy[i]) /
+                    (hpy[i] - hpy[i + 1])
+    list(x = ys, hx = hy, hp = hpy, z = z)
+}
+
+### hull value at the two ends of each piece (-Inf at an infinite end,
+### where the tangent slopes downhill), and log area under exp(piece)
+piece_ends <- function(hull) {
+    k <- length(hull$x)
+    lo <- hull$hx + hull$hp * (hull$z[1:k] - hull$x)
+    hi <- hull$hx + hull$hp * (hull$z[2:(k + 1)] - hull$x)
+    lo[is.infinite(hull$z[1:k])] <- -Inf; hi[is.infinite(hull$z[2:(k + 1)])] <- -Inf
+    cbind(lo, hi)
+}
+log_areas <- function(hull, v) {
+    m <- pmax(v[, 1], v[, 2]); d <- pmin(v[, 1], v[, 2])
+    flat <- abs(hull$hp) < 1e-10
+    ifelse(flat, v[, 1] + log(diff(hull$z)), m + log1p(-exp(d - m)) - log(abs(hull$hp)))
+}
+```
+
+## One Draw from the Envelope {.smaller}
+
+```{r}
+#| echo: true
+### one draw from the normalized envelope: pick a piece in proportion to its
+### area, then invert that piece's exponential CDF (on the log scale)
+sample_hull <- function(hull) {
+    v <- piece_ends(hull); la <- log_areas(hull, v)
+    j <- sample.int(length(la), 1, prob = exp(la - max(la)))
+    U <- runif(1)
+    if (abs(hull$hp[j]) < 1e-10) {
+        y <- hull$z[j] + U * (hull$z[j + 1] - hull$z[j]); logg <- hull$hx[j]
+    } else {
+        m <- max(v[j, ])
+        logg <- m + log((1 - U) * exp(v[j, 1] - m) + U * exp(v[j, 2] - m))
+        y <- hull$x[j] + (logg - hull$hx[j]) / hull$hp[j]
+    }
+    c(y = unname(y), logg = unname(logg))
+}
+```
+
+## The ARS Loop {.smaller .fullcode}
+
+```{r}
+#| echo: true
+### ARS for Y = log X, X ~ Gamma(alpha, 1) truncated to (l, u):
+### h(y) = alpha*y - exp(y) is concave for every alpha > 0
+ars_loggamma <- function(n, alpha, l = 0, u = Inf) {
+    a <- log(l); b <- log(u); m <- log(alpha)       # m = mode of h
+    h <- function(y) alpha * y - exp(y)
+    hprime <- function(y) alpha - exp(y)
+    ### starting points: an infinite end needs a tangent sloping downhill
+    ### towards it, i.e. a point left of the mode if a = -Inf, right if b = Inf
+    lo <- if (is.finite(a)) a else min(b, m) - 1
+    hi <- if (is.finite(b)) b else max(a, m) + 1
+    hull <- build_hull(lo + (hi - lo) * c(0.1, 0.5, 0.9), h, hprime, a, b)
+    y <- numeric(n); got <- 0; proposed <- 0
+    while (got < n) {
+        d <- sample_hull(hull); proposed <- proposed + 1
+        if (log(runif(1)) <= h(d["y"]) - d["logg"]) {
+            got <- got + 1; y[got] <- d["y"]
+        } else {                                   # rejected: add a tangent there
+            hull <- build_hull(c(hull$x, d["y"]), h, hprime, a, b)
+        }
+    }
+    list(x = exp(y), y = y, accept = n / proposed, tangents = length(hull$x))
+}
+```
+
+## Checking the Sampler {.smaller}
+
+The true truncated mean follows from $x\,\text{dgamma}(x;\alpha)=\alpha\,\text{dgamma}(x;\alpha+1)$:
+$$E(X\mid l<X<u)=\alpha\,\frac{P_{\alpha+1}(l,u)}{P_\alpha(l,u)},\qquad P_\alpha(l,u)=P(l<X<u),\ X\sim\text{Gamma}(\alpha,1)$$
+
+```{r}
+### P(l < X < u) for X ~ Gamma(alpha, 1)
+p_trunc <- function(alpha, l, u) pgamma(u, alpha) - pgamma(l, alpha)
+lg_cases <- list(c(0.05, 0, Inf), c(0.3, 0, Inf), c(0.3, 1, Inf), c(0.5, 0, 2),
+                 c(2, 0.5, 3), c(5, 0, 1), c(1, 15, Inf))
+set.seed(11)
+lg_tab <- t(sapply(lg_cases, function(cc) {
+    alpha <- cc[1]; l <- cc[2]; u <- cc[3]
+    r <- ars_loggamma(5000, alpha, l, u)
+    F_tr <- function(q) (pgamma(pmin(pmax(q, l), u), alpha) - pgamma(l, alpha)) /
+        p_trunc(alpha, l, u)
+    c(alpha = alpha, l = l, u = u, accept = r$accept, tangents = r$tangents,
+      true_mean = alpha * p_trunc(alpha + 1, l, u) / p_trunc(alpha, l, u),
+      sample_mean = mean(r$x), ks_p = ks.test(r$x, F_tr)$p.value)
+}))
+knitr::kable(lg_tab, digits = c(2, 2, 2, 4, 0, 4, 4, 3),
+             col.names = c("alpha", "l", "u", "acceptance", "tangents",
+                           "true E(X)", "sample mean", "KS p-value"))
+```
+
+The acceptance rate is above 99% after a dozen or two tangents, and the sample means match the exact truncated means.
+
+## Draws on Both Scales
+
+```{r}
+#| fig-width: 10
+#| fig-height: 5.6
+#| out-height: "660px"
+fig_cases <- list(c(0.3, 0, Inf), c(0.3, 1, Inf), c(2, 0.5, 3))
+set.seed(12)
+draws <- lapply(fig_cases, function(cc) ars_loggamma(5000, cc[1], cc[2], cc[3]))
+lab <- function(cc) sprintf("alpha = %g, (l, u) = (%g, %g)", cc[1], cc[2], cc[3])
+par(mfrow = c(2, 3), mar = c(4, 4, 2.2, 1))
+for (i in 1:3) {
+    cc <- fig_cases[[i]]; P <- p_trunc(cc[1], cc[2], cc[3])
+    hist(draws[[i]]$y, breaks = 30, freq = FALSE, col = "steelblue", border = "white",
+         main = lab(cc), xlab = "y = log x", cex.main = 0.95)
+    curve(exp(cc[1] * x - exp(x) - lgamma(cc[1])) / P, add = TRUE, lwd = 3,
+          col = "firebrick", n = 400)
+}
+for (i in 1:3) {
+    cc <- fig_cases[[i]]; P <- p_trunc(cc[1], cc[2], cc[3]); x <- draws[[i]]$x
+    xmax <- quantile(x, 0.99)          # crop the long right tail for display
+    hist(x, breaks = c(seq(cc[2], xmax, length.out = 30), max(x)), freq = FALSE,
+         xlim = c(cc[2], xmax), col = "grey60", border = "white",
+         main = lab(cc), xlab = "x = exp(y)", cex.main = 0.95)
+    curve(dgamma(x, cc[1]) / P, from = max(cc[2], 1e-3), to = xmax, add = TRUE,
+          lwd = 3, col = "firebrick", n = 400)
+}
+```
+
+Top: draws of $Y=\log X$ (log-concave). Bottom: the same draws as $X=e^Y$. The [ARS on $\log X$ app](../shinylive_apps/app_ars-loggamma.html){target="_blank"} runs this sampler one proposal at a time.
+
+# 8. Summary
 
 ## Summary and Limitations
 
-- Rejection sampling turns draws from an envelope $g\ge f$ into exact iid draws from $f$, using only the ratio $f/g$; normalizing constants are not needed
-- Geometric view: uniform points under $g$, keep those under $f$
-- Efficiency $=\int f(x)\,dx\big/\!\int g(x)\,dx$; the envelope should be as tight as possible while remaining easy to sample
-- Adaptive rejection sampling builds and refines the envelope automatically for log-concave $f$
-- Limitations: an envelope with a bounded ratio $g/f$ may not exist (heavier tails in $f$ than in $g$); in high dimensions the acceptance rate typically decays exponentially with dimension. These limitations motivate importance sampling and Markov chain Monte Carlo (next lectures)
+- Rejection sampling turns draws from an envelope $g\ge f$ into **exact** iid draws from $f$, using only the ratio $f/g$
+- Geometric view: uniform points under $g$, keep those under $f$; efficiency is the ratio of the two areas
+- A good envelope is tight and easy to sample; finding one by hand requires matching the target's tails and curvature
+- ARS automates the envelope for any log-concave target, tightening it on every rejection
+- A target that is not log-concave can often be made so by a change of variable (ARS on $\log X$ for the Gamma)
+- Limitations: a bounded $g/f$ may not exist when $f$ has heavier tails than any convenient $g$; in high dimensions the acceptance rate typically decays exponentially. These motivate **importance sampling** and **Markov chain Monte Carlo**
