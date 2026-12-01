@@ -1264,13 +1264,15 @@ th0 <- -1; p0 <- 1.2; eps <- 0.3; r <- sqrt(th0^2 + p0^2)
 fw <- leap(th0, p0, eps, 12); bw <- leap(th0, p0, -eps, 12)
 state <- function(j) if (j >= 0) fw[j + 1, ] else bw[-j + 1, ]
 ## doubling k adds 2^(k-1) steps, forward (+1) or backward (-1); the 4th block makes a U-turn
-dirs <- c(1, -1, 1, -1); lo <- hi <- 0; blocks <- list()
+dirs <- c(1, -1, 1, -1); lo <- hi <- 0; blocks <- list(); pass <- logical(4)
 for (k in 1:4) {
     n <- 2^(k - 1)
     blocks[[k]] <- if (dirs[k] == 1) (hi + 1):(hi + n) else (lo - n):(lo - 1)
     if (dirs[k] == 1) hi <- hi + n else lo <- lo - n
+    dq <- state(hi)[1] - state(lo)[1]   # test at the two ends of the whole trajectory
+    pass[k] <- dq * state(hi)[2] >= 0 && dq * state(lo)[2] >= 0
 }
-cols <- c("steelblue", "darkorange", "forestgreen", "gray55")
+cols <- c("steelblue", "darkorange", "forestgreen", "purple3")
 sel <- 3
 par(mfrow = c(1, 2), mar = c(4, 4.5, 2, 1), cex = 1.2)
 ## left: the points on the circle
@@ -1280,31 +1282,33 @@ plot(NA, xlim = c(-2.2, 2.2), ylim = c(-2.2, 2.2), asp = 1, xlab = TeX("$\\theta
 lines(r * cos(th), r * sin(th), col = "gray80", lwd = 2)
 for (k in 1:4) {
     st <- t(sapply(blocks[[k]], state))
-    points(st, pch = if (k == 4) 4 else 19, col = cols[k], cex = 1.5, lwd = 2)
+    points(st, pch = 19, col = cols[k], cex = 1.5)
 }
 points(th0, p0, pch = 21, bg = "firebrick", cex = 2.4)
 points(t(state(sel)), pch = 8, cex = 2.6, lwd = 2.5, col = "black")
-legend("center", c("start", "next state", "discarded"), col = c("black", "black", "gray55"),
-       pt.bg = c("firebrick", NA, NA), pch = c(21, 8, 4), bty = "n", cex = 0.8)
+legend("center", c("start", "next state"), col = c("black", "black"),
+       pt.bg = c("firebrick", NA), pch = c(21, 8), bty = "n", cex = 0.8)
 ## right: the blocks along the time index
 par(mar = c(4, 6.5, 2, 1))
-plot(NA, xlim = c(-10.5, 5.5), ylim = c(0.3, 4.5), axes = FALSE, xlab = "leapfrog step index relative to the start",
-     ylab = "", main = "Blocks of 1, 2, 4, 8 steps")
-axis(1); axis(2, at = 4:1, labels = paste("doubling", 1:4), las = 1, tick = FALSE)
+plot(NA, xlim = c(-10.5, 9.5), ylim = c(0.3, 4.7), axes = FALSE, xlab = "leapfrog step index relative to the start",
+     ylab = "", main = "Blocks of 1, 2, 4, 8 steps and the test")
+axis(1, at = seq(-10, 5, 5)); axis(2, at = 4:1, labels = paste("doubling", 1:4), las = 1, tick = FALSE)
 abline(v = 0, lty = 3, col = "gray50")
 for (k in 1:4) {
     b <- blocks[[k]]; y <- 5 - k
     segments(min(b) - 0.4, y, max(b) + 0.4, y, lwd = 9, col = cols[k], lend = 1)
     text(mean(range(b)), y + 0.32, if (dirs[k] == 1) "forward" else "backward", cex = 0.8, col = "gray30")
 }
-text(-6.7, 1.0 - 0.32, "U-turn: discard", cex = 0.8, col = "gray30")
+text(7.6, 4.62, "ends of the\nwhole path", cex = 0.8, col = "gray30", adj = 0.5)
+for (k in 1:4) text(7.6, 5 - k, if (pass[k]) "no U-turn" else "U-turn: stop", cex = 0.9,
+                    col = if (pass[k]) "forestgreen" else "firebrick", font = 2)
 points(sel, 0.45, pch = 8, cex = 2, lwd = 2.5)
 text(sel, 0.85, "next state", cex = 0.8, col = "gray30")
 ```
 
-- Each doubling adds as many leapfrog steps as the trajectory already has (1, 2, 4, 8, ...), forward or backward with equal probability. The start ends up inside the trajectory
-- If a new block makes a U-turn (here the fourth), it is discarded and growth stops. Only the blocks before it are kept
-- The next $\theta$ is drawn from the kept points ($-2,\dots,5$) with probability proportional to $e^{-H}$, nearly uniform since $H$ is nearly conserved. Starting from any kept point would build the same set, which keeps the move reversible
+- Each doubling adds as many leapfrog steps as the trajectory already has (1, 2, 4, 8, ...), forward or backward at random (the figure alternates only as an example). The start ends up inside the trajectory
+- After each doubling, test the two ends of the whole trajectory, the earliest state $(\theta^-,p^-)$ and the latest $(\theta^+,p^+)$. Continue only if both $(\theta^+-\theta^-)^\top M^{-1}p^{+}\ge0$ and $(\theta^+-\theta^-)^\top M^{-1}p^{-}\ge0$. The same test is applied inside the new block, and a block that fails it internally is discarded
+- Here the fourth doubling fails the test, so growth stops. The next $\theta$ is drawn from the trajectory's points with probability proportional to $e^{-H}$, nearly uniform since $H$ is nearly conserved. Starting from any of its points would build the same set, which keeps the move reversible
 
 ## Stan: Automating HMC {.smaller}
 
