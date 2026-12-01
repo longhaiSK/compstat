@@ -348,22 +348,25 @@ This pays off when the conditionals given $z$ are standard even though $\pi(\the
 
 :::: {.columns}
 ::: {.column width="62%"}
-$$x_1,\ldots,x_n\mid\mu,\sigma^2 \overset{iid}{\sim} N(\mu,\sigma^2), \qquad
-\mu\sim N(\mu_0,\sigma_0^2), \qquad \sigma^2\sim\text{IG}(a_0,\lambda_0)$$
+$$
+\begin{gathered}
+x_1,\ldots,x_n\mid\mu,\sigma^2 \overset{iid}{\sim} N(\mu,\sigma^2)\\
+\mu\sim N(\mu_0,\sigma_0^2), \qquad \sigma^2\sim\text{IG}\big(\tfrac{\alpha_0}2,\tfrac{\alpha_0w_0}2\big)
+\end{gathered}
+$$
 
-Inverse gamma: $1/\sigma^2\sim\text{Gamma}(a_0,\lambda_0)$, with density $p(\sigma^2)\propto(\sigma^2)^{-(a_0+1)}\,e^{-\lambda_0/\sigma^2}$.
+Inverse gamma: $1/\sigma^2\sim\text{Gamma}(\alpha_0/2,\,\alpha_0w_0/2)$, with density $p(\sigma^2)\propto(\sigma^2)^{-(\alpha_0/2+1)}\,e^{-\alpha_0w_0/(2\sigma^2)}$; $\alpha_0$ is a prior sample size, $w_0$ a prior guess of $\sigma^2$.
 
 **Joint posterior**
 $$
 \begin{aligned}
-P(\mu,\sigma^2\mid x)\ \propto\ & e^{-(\mu-\mu_0)^2/(2\sigma_0^2)}\cdot(\sigma^2)^{-(a_0+1)}e^{-\lambda_0/\sigma^2} \\
+P(\mu,\sigma^2\mid x)\ \propto\ & e^{-(\mu-\mu_0)^2/(2\sigma_0^2)}\cdot(\sigma^2)^{-(\alpha_0/2+1)}e^{-\alpha_0w_0/(2\sigma^2)} \\
 &\times(\sigma^2)^{-n/2}\exp\Big\{-\sum_{i=1}^n\frac{(x_i-\mu)^2}{2\sigma^2}\Big\}
 \end{aligned}
 $$
 
 Two-dimensional, no closed-form normalizing constant, but each **conditional** is standard.
 
-**Graph**: squares are fixed hyperparameters, open circles unknowns, shaded circles data; the plate repeats $x_i$. A node's full conditional depends only on its parents, children and children's other parents.
 :::
 ::: {.column width="38%"}
 ```{r}
@@ -373,7 +376,7 @@ Two-dimensional, no closed-form normalizing constant, but each **conditional** i
 par(mar = c(0.5, 0.5, 0.5, 0.5))
 nodes_norm <- data.frame(
     id    = c("m0", "s0", "a0", "l0", "mu", "s2", "x"),
-    label = c("mu[0]", "sigma[0]^2", "a[0]", "lambda[0]", "mu", "sigma^2", "x[i]"),
+    label = c("mu[0]", "sigma[0]^2", "alpha[0]", "w[0]", "mu", "sigma^2", "x[i]"),
     x = c(-1.6, -0.6, 0.6, 1.6, -1.1, 1.1, 0), y = c(2, 2, 2, 2, 1, 1, -0.2),
     type = c(rep("fixed", 4), "latent", "latent", "observed"))
 edges_norm <- data.frame(from = c("m0", "s0", "a0", "l0", "mu", "s2"),
@@ -381,6 +384,7 @@ edges_norm <- data.frame(from = c("m0", "s0", "a0", "l0", "mu", "s2"),
 draw_dag(nodes_norm, edges_norm,
          plates = list(list(x = c(-0.8, 0.8), y = c(-0.9, 0.5), label = "i = 1, ..., n")))
 ```
+**Graph**: squares are fixed hyperparameters, open circles unknowns, shaded circles data; the plate repeats $x_i$. A node's full conditional depends only on its parents, children and children's other parents.
 :::
 ::::
 
@@ -404,25 +408,25 @@ $$\mu\mid\sigma^2,x\ \sim\ N(m,v), \qquad
 Keep only factors involving $\sigma^2$:
 $$
 \begin{aligned}
-P(\sigma^2\mid\mu,x) &\propto(\sigma^2)^{-(a_0+1)}e^{-\lambda_0/\sigma^2}\cdot(\sigma^2)^{-n/2}e^{-\sum_i(x_i-\mu)^2/(2\sigma^2)} \\
-&= (\sigma^2)^{-\left(\frac n2+a_0+1\right)}\exp\Big\{-\frac{\lambda_0+\frac12\sum_i(x_i-\mu)^2}{\sigma^2}\Big\}
+P(\sigma^2\mid\mu,x) &\propto(\sigma^2)^{-(\alpha_0/2+1)}e^{-\alpha_0w_0/(2\sigma^2)}\cdot(\sigma^2)^{-n/2}e^{-\sum_i(x_i-\mu)^2/(2\sigma^2)} \\
+&= (\sigma^2)^{-\left(\frac{\alpha_0+n}2+1\right)}\exp\Big\{-\frac{\alpha_0w_0+\sum_i(x_i-\mu)^2}{2\sigma^2}\Big\}
 \end{aligned}
 $$
 
 again an inverse gamma kernel:
-$$\sigma^2\mid\mu,x\ \sim\ \text{IG}\Big(\frac n2+a_0,\ \frac12\sum_{i=1}^n(x_i-\mu)^2+\lambda_0\Big)$$
+$$\sigma^2\mid\mu,x\ \sim\ \text{IG}\Big(\frac{\alpha_0+n}2,\ \frac{\alpha_0w_0+\sum_{i=1}^n(x_i-\mu)^2}2\Big)$$
 
-- The prior contributes $a_0$ to the shape and $\lambda_0$ to the sum of squares; the data add $n/2$ and $\frac12\sum_i(x_i-\mu)^2$
+- The prior acts like $\alpha_0$ observations with sum of squares $\alpha_0w_0$; the data add $n$ and $\sum_i(x_i-\mu)^2$
 - To draw: $\tau\sim\text{Gamma}(\text{shape},\text{rate})$ with the same two numbers, then $\sigma^2 = 1/\tau$
 
 ## Example 2: Implementation
 
-Prior: $\mu_0 = 0$, $\sigma_0^2 = 100$, $a_0 = \lambda_0 = 1$ (weak). In the code `s02` is $\sigma_0^2$ and `lam0` is $\lambda_0$.
+Prior: $\mu_0 = 0$, $\sigma_0^2 = 100$, $\alpha_0 = 2$, $w_0 = 1$ (weak). In the code `s02` is $\sigma_0^2$.
 
 ```{r}
 #| label: gibbs-normal
 #| echo: true
-mu0 <- 0; s02 <- 100; a0 <- 1; lam0 <- 1                       # prior
+mu0 <- 0; s02 <- 100; alpha0 <- 2; w0 <- 1                     # prior
 gibbs_norm <- function(iters, x, mu_init = 0, s2_init = 1) {
     n <- length(x)
     out <- matrix(NA_real_, iters, 2, dimnames = list(NULL, c("mu", "s2")))
@@ -430,7 +434,7 @@ gibbs_norm <- function(iters, x, mu_init = 0, s2_init = 1) {
     for (t in seq_len(iters)) {
         v  <- 1 / (1 / s02 + n / s2)                            # mu | sigma^2, x ~ N(m, v)
         mu <- rnorm(1, v * (mu0 / s02 + sum(x) / s2), sqrt(v))
-        s2 <- 1 / rgamma(1, shape = n / 2 + a0, rate = sum((x - mu)^2) / 2 + lam0)   # IG
+        s2 <- 1 / rgamma(1, shape = (alpha0 + n) / 2, rate = (alpha0 * w0 + sum((x - mu)^2)) / 2)   # IG
         out[t, ] <- c(mu, s2)
     }
     out
@@ -476,7 +480,7 @@ Left: the first 30 Gibbs moves on the joint posterior (contours), from a poor st
 set.seed(21)
 d2 <- gibbs_norm(30, x, mu_init = 8, s2_init = 8)
 lpost <- function(mu, s2) sum(dnorm(x, mu, sqrt(s2), log = TRUE)) + dnorm(mu, mu0, sqrt(s02), log = TRUE) -
-    (a0 + 1) * log(s2) - lam0 / s2
+    (alpha0 / 2 + 1) * log(s2) - alpha0 * w0 / (2 * s2)
 mg <- seq(7.5, 11.5, length.out = 100); sg <- seq(1.5, 9, length.out = 100)
 Z <- outer(mg, sg, Vectorize(lpost)); Z <- exp(Z - max(Z))
 layout(matrix(c(1, 1, 2, 3), 2)); par(mar = c(4, 4, 2, 1))
@@ -517,7 +521,7 @@ The censoring scheme is fixed in advance, so $x_i$ and $\delta_i$ determine $I_i
 $$
 \begin{aligned}
 P(\mu,\sigma^2,x,I,\delta) ={}& \frac{1}{\sqrt{2\pi\sigma_0^2}}\,e^{-(\mu-\mu_0)^2/(2\sigma_0^2)}
-\times\frac{\lambda_0^{a_0}}{\Gamma(a_0)}\,(\sigma^2)^{-(a_0+1)}e^{-\lambda_0/\sigma^2}\\
+\times\frac{(\alpha_0w_0/2)^{\alpha_0/2}}{\Gamma(\alpha_0/2)}\,(\sigma^2)^{-(\alpha_0/2+1)}e^{-\alpha_0w_0/(2\sigma^2)}\\
 &\times\prod_{i=1}^n\frac{1}{\sqrt{2\pi\sigma^2}}\,e^{-(x_i-\mu)^2/(2\sigma^2)}\,\mathbf{1}(x_i\in I_i)\,P(\delta_i)
 \end{aligned}
 $$
@@ -597,7 +601,7 @@ gibbs_norm_censored <- function(iters, a, b, delta) {             # prior consta
         ### complete-data conditionals of Example 2
         v  <- 1 / (1 / s02 + n / s2)
         mu <- rnorm(1, v * (mu0 / s02 + sum(x) / s2), sqrt(v))
-        s2 <- 1 / rgamma(1, shape = n / 2 + a0, rate = sum((x - mu)^2) / 2 + lam0)
+        s2 <- 1 / rgamma(1, shape = (alpha0 + n) / 2, rate = (alpha0 * w0 + sum((x - mu)^2)) / 2)
         out[t, ] <- c(mu, s2)
     }
     list(mu = out[, 1], sd = sqrt(out[, 2]))
@@ -638,8 +642,8 @@ The data have `r sum(delta == 1)` exact values, `r sum(delta == 0 & is.finite(b_
 Observations $y_1,\ldots,y_n$ modelled as $\text{Cauchy}(\mu,\sigma)$, a heavy-tailed model that is robust to outliers:
 $$p(y_i\mid\mu,\sigma) = \frac{1}{\pi\sigma(1+r_i^2)}, \qquad r_i = \frac{y_i-\mu}{\sigma}$$
 
-Priors $\mu\sim N(\mu_0,\tau^2)$ and $\sigma^2\sim\text{IG}(a_0,b_0)$. The posterior
-$$p(\mu,\sigma^2\mid y)\propto e^{-(\mu-\mu_0)^2/(2\tau^2)}\,(\sigma^2)^{-(a_0+1)}e^{-b_0/\sigma^2}\prod_i\sigma^{-1}(1+r_i^2)^{-1}$$
+Priors $\mu\sim N(\mu_0,\tau^2)$ and $\sigma^2\sim\text{IG}\big(\tfrac{\alpha_0}2,\tfrac{\alpha_0w_0}2\big)$. The posterior
+$$p(\mu,\sigma^2\mid y)\propto e^{-(\mu-\mu_0)^2/(2\tau^2)}\,(\sigma^2)^{-(\alpha_0/2+1)}e^{-\alpha_0w_0/(2\sigma^2)}\prod_i\sigma^{-1}(1+r_i^2)^{-1}$$
 has no standard conditionals, because of the factors $(1+r_i^2)^{-1}$. Data augmentation fixes this.
 
 ## Example 4: The Cauchy as a Scale Mixture of Normals {.smaller}
@@ -660,7 +664,7 @@ So a Gibbs sampler on $(v,\mu,\sigma^2)$ samples the Cauchy posterior once the $
 **Step 2.** Multiplying priors, latent densities and the normal likelihood,
 $$
 \begin{aligned}
-p(\mu,\sigma^2,v\mid y)\propto{}& e^{-\frac{(\mu-\mu_0)^2}{2\tau^2}}(\sigma^2)^{-(a_0+1)}e^{-b_0/\sigma^2}\\
+p(\mu,\sigma^2,v\mid y)\propto{}& e^{-\frac{(\mu-\mu_0)^2}{2\tau^2}}(\sigma^2)^{-(\alpha_0/2+1)}e^{-\alpha_0w_0/(2\sigma^2)}\\
 &\times\prod_{i=1}^n\Big[(\sigma^2v_i)^{-1/2}e^{-\frac{(y_i-\mu)^2}{2\sigma^2v_i}}\cdot v_i^{-3/2}e^{-\frac{1}{2v_i}}\Big]
 \end{aligned}
 $$
@@ -679,7 +683,7 @@ An outlier (large $|r_i|$) gets a large latent variance.
 par(mar = c(0.5, 0.5, 0.5, 0.5))
 nodes_cauchy <- data.frame(
     id    = c("m0", "t2", "a0", "b0", "mu", "s2", "half", "v", "y"),
-    label = c("mu[0]", "tau^2", "a[0]", "b[0]", "mu", "sigma^2", "frac(1, 2)", "v[i]", "y[i]"),
+    label = c("mu[0]", "tau^2", "alpha[0]", "w[0]", "mu", "sigma^2", "frac(1, 2)", "v[i]", "y[i]"),
     x = c(-1.6, -0.6, 0.6, 1.6, -1.1, 1.1, -2.4, -1.3, 0),
     y = c(2, 2, 2, 2, 1, 1, -0.2, -0.2, -1.2),
     type = c(rep("fixed", 4), "latent", "latent", "fixed", "latent", "observed"))
@@ -701,32 +705,32 @@ $$\mu\mid\sigma^2,v,y\sim N(m,s^2), \qquad \frac1{s^2} = \frac1{\tau^2}+\sum_{i=
 A precision-weighted mean as in Example 2, but each observation has its own weight $w_i$: an outlier, with large $v_i$, has a small weight and barely moves $\mu$. This is where the robustness comes from.
 
 **Step 5: $\sigma^2$.**
-$$p(\sigma^2\mid\mu,v,y)\propto(\sigma^2)^{-(a_0+\frac n2+1)}\exp\Big\{-\frac{b_0+\sum_i(y_i-\mu)^2/(2v_i)}{\sigma^2}\Big\}$$
-$$\sigma^2\mid\mu,v,y\sim\text{IG}\Big(a_0+\frac n2,\ b_0+\sum_{i=1}^n\frac{(y_i-\mu)^2}{2v_i}\Big)$$
+$$p(\sigma^2\mid\mu,v,y)\propto(\sigma^2)^{-(\frac{\alpha_0+n}2+1)}\exp\Big\{-\frac{\alpha_0w_0+\sum_i(y_i-\mu)^2/v_i}{2\sigma^2}\Big\}$$
+$$\sigma^2\mid\mu,v,y\sim\text{IG}\Big(\frac{\alpha_0+n}2,\ \frac12\Big[\alpha_0w_0+\sum_{i=1}^n\frac{(y_i-\mu)^2}{v_i}\Big]\Big)$$
 
 ## Example 4: The Sampler {.smaller}
 
-$\mu_0 = 0$, $\tau = 10$, $a_0 = b_0 = 1$, and 30 observations from $\text{Cauchy}(2,1)$, including several outliers. The posterior of $(\mu,\sigma)$ is two-dimensional, so it can also be computed exactly on a grid as an independent check.
+$\mu_0 = 0$, $\tau = 10$, $\alpha_0 = 2$, $w_0 = 1$, and 30 observations from $\text{Cauchy}(2,1)$, including several outliers. The posterior of $(\mu,\sigma)$ is two-dimensional, so it can also be computed exactly on a grid as an independent check.
 
 ```{r}
 #| label: gibbs-cauchy
 #| echo: true
-gibbs_cauchy <- function(iters, y, mu0 = 0, tau = 10, a0 = 1, b0 = 1, mu = 0, s2 = 1) {
+gibbs_cauchy <- function(iters, y, mu0 = 0, tau = 10, alpha0 = 2, w0 = 1, mu = 0, s2 = 1) {
     n <- length(y)
     out <- matrix(NA_real_, iters, 2, dimnames = list(NULL, c("mu", "sigma")))
     for (t in seq_len(iters)) {
         v <- 1 / rgamma(n, shape = 1, rate = (1 + (y - mu)^2 / s2) / 2)         # Step 3
         w <- 1 / (s2 * v); prec <- 1 / tau^2 + sum(w)                           # Step 4
         mu <- rnorm(1, (mu0 / tau^2 + sum(w * y)) / prec, sqrt(1 / prec))
-        s2 <- 1 / rgamma(1, shape = a0 + n / 2, rate = b0 + sum((y - mu)^2 / (2 * v)))   # Step 5
+        s2 <- 1 / rgamma(1, shape = (alpha0 + n) / 2, rate = (alpha0 * w0 + sum((y - mu)^2 / v)) / 2)   # Step 5
         out[t, ] <- c(mu, sqrt(s2))
     }
     out
 }
 ### exact log posterior of (mu, sigma), up to a constant; p(sigma) = p(sigma^2) * 2 sigma
-log_post_cauchy <- function(mu, sigma, y, mu0 = 0, tau = 10, a0 = 1, b0 = 1)
+log_post_cauchy <- function(mu, sigma, y, mu0 = 0, tau = 10, alpha0 = 2, w0 = 1)
     sum(dcauchy(y, mu, sigma, log = TRUE)) + dnorm(mu, mu0, tau, log = TRUE) -
-        (a0 + 1) * log(sigma^2) - b0 / sigma^2 + log(2 * sigma)
+        (alpha0 / 2 + 1) * log(sigma^2) - alpha0 * w0 / (2 * sigma^2) + log(2 * sigma)
 set.seed(7)
 y_cauchy <- rcauchy(30, location = 2, scale = 1)
 draws_cauchy <- gibbs_cauchy(20000, y_cauchy, mu = -5, s2 = 25)   # deliberately poor start
@@ -942,28 +946,28 @@ Each block transition leaves $\pi$ invariant on its own (the Gibbs argument appl
 ## Example 5: The Model on the Log Scale {.smaller}
 
 The model, prior and data of Example 2, now sampled by random-walk Metropolis–Hastings:
-$$x_1,\ldots,x_n\mid\mu,\sigma^2\overset{iid}{\sim}N(\mu,\sigma^2), \qquad \mu\sim N(\mu_0,\sigma_0^2), \qquad \sigma^2\sim\text{IG}(a_0,\lambda_0)$$
+$$x_1,\ldots,x_n\mid\mu,\sigma^2\overset{iid}{\sim}N(\mu,\sigma^2), \qquad \mu\sim N(\mu_0,\sigma_0^2), \qquad \sigma^2\sim\text{IG}\big(\tfrac{\alpha_0}2,\tfrac{\alpha_0w_0}2\big)$$
 
 $\sigma^2>0$ makes a normal random walk on $\sigma^2$ wasteful (proposals below zero are rejected), so reparametrize
 $$w = \log\sigma^2\in\mathbb R, \qquad \sigma^2 = e^w.$$
 
 **Change of variables.** If $X\sim f_X$ and $Y = t(X)$, then $f_Y(y) = f_X\big(t^{-1}(y)\big)\,\big|\tfrac{d t^{-1}(y)}{dy}\big|$. Here $t^{-1}(w) = e^w$, so the Jacobian is $e^w$:
-$$P(\mu,w\mid x)\ \propto\ \underbrace{e^{-\frac{(\mu-\mu_0)^2}{2\sigma_0^2}}}_{p(\mu)}\cdot\underbrace{(e^w)^{-(a_0+1)}e^{-\lambda_0e^{-w}}}_{p_{\sigma^2}(e^w)}\cdot\underbrace{(e^w)^{-n/2}e^{-\sum_i(x_i-\mu)^2e^{-w}/2}}_{\text{likelihood}}\cdot\underbrace{e^w}_{\text{Jacobian}}$$
+$$P(\mu,w\mid x)\ \propto\ \underbrace{e^{-\frac{(\mu-\mu_0)^2}{2\sigma_0^2}}}_{p(\mu)}\cdot\underbrace{(e^w)^{-(\alpha_0/2+1)}e^{-\alpha_0w_0e^{-w}/2}}_{p_{\sigma^2}(e^w)}\cdot\underbrace{(e^w)^{-n/2}e^{-\sum_i(x_i-\mu)^2e^{-w}/2}}_{\text{likelihood}}\cdot\underbrace{e^w}_{\text{Jacobian}}$$
 
 Omitting the Jacobian $e^w$ would target the wrong distribution.
 
 ## Example 5: The Sampler {.smaller}
 
-Collecting the powers of $e^w$, $-(a_0+1) - \tfrac n2 + 1 = -(a_0+\tfrac n2)$, so
-$$\log P(\mu,w\mid x) = -\frac{(\mu-\mu_0)^2}{2\sigma_0^2} - \Big(a_0+\frac n2\Big)w - \Big(\lambda_0+\frac12\sum_{i=1}^n(x_i-\mu)^2\Big)e^{-w} + \text{const}$$
+Collecting the powers of $e^w$, $-(\tfrac{\alpha_0}2+1) - \tfrac n2 + 1 = -\tfrac{\alpha_0+n}2$, so
+$$\log P(\mu,w\mid x) = -\frac{(\mu-\mu_0)^2}{2\sigma_0^2} - \frac{\alpha_0+n}2\,w - \frac12\Big(\alpha_0w_0+\sum_{i=1}^n(x_i-\mu)^2\Big)e^{-w} + \text{const}$$
 
 Random-walk proposal on $(\mu, w)$ jointly, with `met_gauss` from above; the code is the formula line by line:
 
 ```{r}
 #| label: mh-normal
 #| echo: true
-log_post_mu_w <- function(mu, w)                    # prior constants mu0, s02, a0, lam0 from Example 2
-    -(mu - mu0)^2 / (2 * s02) - (a0 + length(x) / 2) * w - (lam0 + sum((x - mu)^2) / 2) * exp(-w)
+log_post_mu_w <- function(mu, w)                    # prior constants mu0, s02, alpha0, w0 from Example 2
+    -(mu - mu0)^2 / (2 * s02) - (alpha0 + length(x)) / 2 * w - (alpha0 * w0 + sum((x - mu)^2)) / 2 * exp(-w)
 mh_norm <- function(iters, stepsizes) {
     mc <- met_gauss(iters, function(th) log_post_mu_w(th[1], th[2]), stepsizes, ini_value = c(0, 0))
     list(mu = mc[, 1], sd = exp(mc[, 2] / 2), accept_rate = attr(mc, "accept_rate"))   # sigma = e^{w/2}
@@ -1158,8 +1162,8 @@ data {
   vector[n] x;
   real mu0;
   real<lower=0> s02;
-  real<lower=0> a0;
-  real<lower=0> lam0;
+  real<lower=0> alpha0;
+  real<lower=0> w0;
 }
 parameters {
   real mu;
@@ -1167,7 +1171,7 @@ parameters {
 }
 model {
   mu ~ normal(mu0, sqrt(s02));
-  sigma2 ~ inv_gamma(a0, lam0);
+  sigma2 ~ inv_gamma(alpha0 / 2, alpha0 * w0 / 2);
   x ~ normal(mu, sqrt(sigma2));
 }
 "
@@ -1183,7 +1187,7 @@ model {
 fit_stan <- stan(
   model_code = stan_normal_code,
   data = list(n = length(x), x = x, mu0 = mu0,
-              s02 = s02, a0 = a0, lam0 = lam0),
+              s02 = s02, alpha0 = alpha0, w0 = w0),
   chains = 4, iter = 2000, warmup = 1000,
   seed = 5, refresh = 0)
 ```
@@ -1223,7 +1227,7 @@ stan_cauchy_code <- "
 data {
   int<lower=0> n;  vector[n] y;
   real mu0;  real<lower=0> tau;
-  real<lower=0> a0;  real<lower=0> b0;
+  real<lower=0> alpha0;  real<lower=0> w0;
 }
 parameters {
   real mu;  real<lower=0> sigma2;
@@ -1233,7 +1237,7 @@ transformed parameters {
 }
 model {
   mu ~ normal(mu0, tau);
-  sigma2 ~ inv_gamma(a0, b0);
+  sigma2 ~ inv_gamma(alpha0 / 2, alpha0 * w0 / 2);
   y ~ cauchy(mu, sigma);
 }
 "
@@ -1249,7 +1253,7 @@ model {
 fit_cauchy_stan <- stan(
   model_code = stan_cauchy_code,
   data = list(n = length(y_cauchy), y = y_cauchy,
-              mu0 = 0, tau = 10, a0 = 1, b0 = 1),
+              mu0 = 0, tau = 10, alpha0 = 2, w0 = 1),
   chains = 4, iter = 2000, warmup = 1000,
   seed = 8, refresh = 0)
 ```
