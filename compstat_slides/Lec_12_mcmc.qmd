@@ -1212,6 +1212,43 @@ legend("topright", bty = "n", lwd = 2, col = c("firebrick", "steelblue"), legend
 
 Random-walk Metropolis creeps along the ridge; HMC follows it in one trajectory and its draws are nearly independent. Chi Feng's [MCMC simulators](https://chi-feng.github.io/mcmc-demo/app.html){target="_blank"} let you tune $\epsilon$ and $L$ and compare samplers interactively.
 
+## The No-U-Turn Criterion {.smaller}
+
+```{r}
+#| label: plot-nuts-uturn
+#| fig-width: 12
+#| fig-height: 4.3
+par(mfrow = c(1, 2), mar = c(4, 4.5, 2, 1), cex = 1.2)
+th0 <- -1; p0 <- 1.2; r <- sqrt(th0^2 + p0^2)
+tau <- seq(0, 2 * pi, length.out = 400)
+q <- th0 * cos(tau) + p0 * sin(tau); m <- -th0 * sin(tau) + p0 * cos(tau)
+iu <- which((q - th0) * m < 0)[1] - 1; keep <- seq_len(iu)
+## left: the exact trajectory on its circle
+plot(NA, xlim = c(-2.2, 3.4), ylim = c(-2.2, 2.2), asp = 1, xlab = TeX("$\\theta$"), ylab = "p",
+     main = "Trajectory on the circle")
+lines(q, m, lwd = 2.5, lty = 2, col = "gray70")
+lines(q[keep], m[keep], lwd = 3.5, col = "steelblue")
+abline(v = c(th0, r), lty = 3, col = "gray50")
+text(th0 - 0.1, -2.05, TeX("$\\theta_0$"), col = "gray30", adj = 1)
+text(r + 0.1, -2.05, TeX("$r$"), col = "gray30", adj = 0)
+points(th0, p0, pch = 21, bg = "firebrick", cex = 2.4)
+points(q[iu], m[iu], pch = 23, bg = "steelblue", cex = 2.4)
+text(q[iu] + 0.35, m[iu], "U-turn: p = 0", col = "steelblue", adj = 0)
+## right: distance to the start along the trajectory
+plot(tau, abs(q - th0), type = "n", xlab = TeX("time $\\tau$"), ylab = TeX("$|\\theta-\\theta_0|$"),
+     main = TeX("Distance from the start in $\\theta$"))
+lines(tau, abs(q - th0), lwd = 2.5, lty = 2, col = "gray70")
+lines(tau[keep], abs(q[keep] - th0), lwd = 3.5, col = "steelblue")
+abline(v = tau[iu], lty = 3, col = "gray50")
+points(tau[iu], abs(q[iu] - th0), pch = 23, bg = "steelblue", cex = 2.4)
+text(tau[iu] / 2, 0.4, "keep", col = "steelblue")
+text(5.0, 1.5, "wasted: moves back", col = "gray40")
+```
+
+- The test uses the position only: stop when the trajectory starts to return toward its start, $(\theta-\theta_0)^\top M^{-1}p<0$
+- On the circle, $\theta$ never goes beyond the margin $r=\sqrt{\theta_0^2+p_0^2}$. At the margin $p=0$ and the sign of $p$ changes, so $|\theta-\theta_0|$ stops growing
+- NUTS grows the trajectory forward and backward by doubling the number of leapfrog steps, stops at the first U-turn, and picks the next $\theta$ from the points it kept
+
 ## Stan: Automating HMC {.smaller}
 
 Every sampler so far needed something derived by hand:
