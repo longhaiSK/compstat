@@ -698,11 +698,11 @@ Each $y_i$ has its own latent variance $v_i$; its only child is $y_i$, so its co
 
 ## Example 4: Conditionals of $\mu$ and $\sigma^2$ {.smaller}
 
-**Step 4: $\mu$.** With observation precisions $w_i = 1/(\sigma^2v_i)$,
-$$p(\mu\mid\sigma^2,v,y)\propto\exp\Big\{-\frac12\Big[\Big(\frac1{\tau^2}+\sum_iw_i\Big)\mu^2-2\Big(\frac{\mu_0}{\tau^2}+\sum_iw_iy_i\Big)\mu\Big]\Big\}$$
-$$\mu\mid\sigma^2,v,y\sim N(m,s^2), \qquad \frac1{s^2} = \frac1{\tau^2}+\sum_{i=1}^nw_i, \qquad m = s^2\Big(\frac{\mu_0}{\tau^2}+\sum_{i=1}^nw_iy_i\Big)$$
+**Step 4: $\mu$.** With observation precisions $\omega_i = 1/(\sigma^2v_i)$,
+$$p(\mu\mid\sigma^2,v,y)\propto\exp\Big\{-\frac12\Big[\Big(\frac1{\tau^2}+\sum_i\omega_i\Big)\mu^2-2\Big(\frac{\mu_0}{\tau^2}+\sum_i\omega_iy_i\Big)\mu\Big]\Big\}$$
+$$\mu\mid\sigma^2,v,y\sim N(m,s^2), \qquad \frac1{s^2} = \frac1{\tau^2}+\sum_{i=1}^n\omega_i, \qquad m = s^2\Big(\frac{\mu_0}{\tau^2}+\sum_{i=1}^n\omega_iy_i\Big)$$
 
-A precision-weighted mean as in Example 2, but each observation has its own weight $w_i$: an outlier, with large $v_i$, has a small weight and barely moves $\mu$. This is where the robustness comes from.
+A precision-weighted mean as in Example 2, but each observation has its own weight $\omega_i$: an outlier, with large $v_i$, has a small weight and barely moves $\mu$. This is where the robustness comes from.
 
 **Step 5: $\sigma^2$.**
 $$p(\sigma^2\mid\mu,v,y)\propto(\sigma^2)^{-(\frac{\alpha_0+n}2+1)}\exp\Big\{-\frac{\alpha_0w_0+\sum_i(y_i-\mu)^2/v_i}{2\sigma^2}\Big\}$$
@@ -720,8 +720,8 @@ gibbs_cauchy <- function(iters, y, mu0 = 0, tau = 10, alpha0 = 2, w0 = 1, mu = 0
     out <- matrix(NA_real_, iters, 2, dimnames = list(NULL, c("mu", "sigma")))
     for (t in seq_len(iters)) {
         v <- 1 / rgamma(n, shape = 1, rate = (1 + (y - mu)^2 / s2) / 2)         # Step 3
-        w <- 1 / (s2 * v); prec <- 1 / tau^2 + sum(w)                           # Step 4
-        mu <- rnorm(1, (mu0 / tau^2 + sum(w * y)) / prec, sqrt(1 / prec))
+        omega <- 1 / (s2 * v); prec <- 1 / tau^2 + sum(omega)                   # Step 4
+        mu <- rnorm(1, (mu0 / tau^2 + sum(omega * y)) / prec, sqrt(1 / prec))
         s2 <- 1 / rgamma(1, shape = (alpha0 + n) / 2, rate = (alpha0 * w0 + sum((y - mu)^2 / v)) / 2)   # Step 5
         out[t, ] <- c(mu, sqrt(s2))
     }
@@ -949,28 +949,28 @@ The model, prior and data of Example 2, now sampled by random-walk Metropolis–
 $$x_1,\ldots,x_n\mid\mu,\sigma^2\overset{iid}{\sim}N(\mu,\sigma^2), \qquad \mu\sim N(\mu_0,\sigma_0^2), \qquad \sigma^2\sim\text{IG}\big(\tfrac{\alpha_0}2,\tfrac{\alpha_0w_0}2\big)$$
 
 $\sigma^2>0$ makes a normal random walk on $\sigma^2$ wasteful (proposals below zero are rejected), so reparametrize
-$$w = \log\sigma^2\in\mathbb R, \qquad \sigma^2 = e^w.$$
+$$\eta = \log\sigma^2\in\mathbb R, \qquad \sigma^2 = e^\eta.$$
 
-**Change of variables.** If $X\sim f_X$ and $Y = t(X)$, then $f_Y(y) = f_X\big(t^{-1}(y)\big)\,\big|\tfrac{d t^{-1}(y)}{dy}\big|$. Here $t^{-1}(w) = e^w$, so the Jacobian is $e^w$:
-$$P(\mu,w\mid x)\ \propto\ \underbrace{e^{-\frac{(\mu-\mu_0)^2}{2\sigma_0^2}}}_{p(\mu)}\cdot\underbrace{(e^w)^{-(\alpha_0/2+1)}e^{-\alpha_0w_0e^{-w}/2}}_{p_{\sigma^2}(e^w)}\cdot\underbrace{(e^w)^{-n/2}e^{-\sum_i(x_i-\mu)^2e^{-w}/2}}_{\text{likelihood}}\cdot\underbrace{e^w}_{\text{Jacobian}}$$
+**Change of variables.** If $X\sim f_X$ and $Y = t(X)$, then $f_Y(y) = f_X\big(t^{-1}(y)\big)\,\big|\tfrac{d t^{-1}(y)}{dy}\big|$. Here $t^{-1}(\eta) = e^\eta$, so the Jacobian is $e^\eta$:
+$$P(\mu,\eta\mid x)\ \propto\ \underbrace{e^{-\frac{(\mu-\mu_0)^2}{2\sigma_0^2}}}_{p(\mu)}\cdot\underbrace{(e^\eta)^{-(\alpha_0/2+1)}e^{-\alpha_0w_0e^{-\eta}/2}}_{p_{\sigma^2}(e^\eta)}\cdot\underbrace{(e^\eta)^{-n/2}e^{-\sum_i(x_i-\mu)^2e^{-\eta}/2}}_{\text{likelihood}}\cdot\underbrace{e^\eta}_{\text{Jacobian}}$$
 
-Omitting the Jacobian $e^w$ would target the wrong distribution.
+Omitting the Jacobian $e^\eta$ would target the wrong distribution.
 
 ## Example 5: The Sampler {.smaller}
 
-Collecting the powers of $e^w$, $-(\tfrac{\alpha_0}2+1) - \tfrac n2 + 1 = -\tfrac{\alpha_0+n}2$, so
-$$\log P(\mu,w\mid x) = -\frac{(\mu-\mu_0)^2}{2\sigma_0^2} - \frac{\alpha_0+n}2\,w - \frac12\Big(\alpha_0w_0+\sum_{i=1}^n(x_i-\mu)^2\Big)e^{-w} + \text{const}$$
+Collecting the powers of $e^\eta$, $-(\tfrac{\alpha_0}2+1) - \tfrac n2 + 1 = -\tfrac{\alpha_0+n}2$, so
+$$\log P(\mu,\eta\mid x) = -\frac{(\mu-\mu_0)^2}{2\sigma_0^2} - \frac{\alpha_0+n}2\,\eta - \frac12\Big(\alpha_0w_0+\sum_{i=1}^n(x_i-\mu)^2\Big)e^{-\eta} + \text{const}$$
 
-Random-walk proposal on $(\mu, w)$ jointly, with `met_gauss` from above; the code is the formula line by line:
+Random-walk proposal on $(\mu, \eta)$ jointly, with `met_gauss` from above; the code is the formula line by line:
 
 ```{r}
 #| label: mh-normal
 #| echo: true
-log_post_mu_w <- function(mu, w)                    # prior constants mu0, s02, alpha0, w0 from Example 2
-    -(mu - mu0)^2 / (2 * s02) - (alpha0 + length(x)) / 2 * w - (alpha0 * w0 + sum((x - mu)^2)) / 2 * exp(-w)
+log_post_mu_eta <- function(mu, eta)                    # prior constants mu0, s02, alpha0, w0 from Example 2
+    -(mu - mu0)^2 / (2 * s02) - (alpha0 + length(x)) / 2 * eta - (alpha0 * w0 + sum((x - mu)^2)) / 2 * exp(-eta)
 mh_norm <- function(iters, stepsizes) {
-    mc <- met_gauss(iters, function(th) log_post_mu_w(th[1], th[2]), stepsizes, ini_value = c(0, 0))
-    list(mu = mc[, 1], sd = exp(mc[, 2] / 2), accept_rate = attr(mc, "accept_rate"))   # sigma = e^{w/2}
+    mc <- met_gauss(iters, function(th) log_post_mu_eta(th[1], th[2]), stepsizes, ini_value = c(0, 0))
+    list(mu = mc[, 1], sd = exp(mc[, 2] / 2), accept_rate = attr(mc, "accept_rate"))   # sigma = e^{eta/2}
 }
 ```
 
