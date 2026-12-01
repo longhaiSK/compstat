@@ -432,15 +432,70 @@ where $\varphi$ and $\Phi$ are the standard normal density and CDF. The
 products of $\Phi$ differences make the posterior non-standard: neither
 conditional of $\mu$ or $\sigma^2$ is a normal or inverse-gamma distribution.
 
-**Data augmentation.** Treat the unobserved $x_i$ as extra unknowns. Given all
-$x_i$, the data are complete and the conditionals of $\mu$ and $\sigma^2$ are
-exactly those of Example 2. Given $(\mu, \sigma^2)$ and the observed
-$(I_i, \delta_i)$, a censored $x_i$ has density proportional to the
-$N(\mu, \sigma^2)$ density times the indicator that $x_i \in I_i$:
+**Data augmentation.** Treat the unobserved $x_i$ as extra unknowns, and
+write $x = (x_1, \ldots, x_n)$, $I = (I_1, \ldots, I_n)$ and
+$\delta = (\delta_1, \ldots, \delta_n)$.
+
+**The joint distribution.** Multiply the priors, the density of each $x_i$,
+the probability of each $\delta_i$, and the distribution of each reported
+interval:
 $$
-x_i \mid \mu, \sigma^2, I_i, \delta_i = 0 \ \sim\ N(\mu, \sigma^2) \text{ truncated to } [a_i, b_i),
+P(\mu, \sigma^2, x, I, \delta) = P(\mu)\, P(\sigma^2)
+\prod_{i=1}^n P(x_i \mid \mu, \sigma^2)\, P(\delta_i)\, P(I_i \mid x_i, \delta_i).
 $$
-while an uncensored $x_i$ is fixed at its observed value. One Gibbs iteration is
+The censoring scheme (here the decades and the limit of follow-up) is fixed in
+advance, so $x_i$ and $\delta_i$ determine the reported interval: it is
+$\{x_i\}$ when $\delta_i = 1$, and the interval of the scheme that contains
+$x_i$ when $\delta_i = 0$. As a function of $x_i$, the last factor is therefore
+the indicator $\mathbf{1}(x_i \in I_i)$, and
+$$
+\begin{aligned}
+P(\mu, \sigma^2, x, I, \delta) = {} & \frac{1}{\sqrt{2\pi\sigma_0^2}}\, e^{-(\mu-\mu_0)^2/(2\sigma_0^2)} \\
+& \times \frac{\lambda_0^{a_0}}{\Gamma(a_0)}\, (\sigma^2)^{-(a_0+1)} e^{-\lambda_0/\sigma^2} \\
+& \times \prod_{i=1}^n \frac{1}{\sqrt{2\pi\sigma^2}}\, e^{-(x_i-\mu)^2/(2\sigma^2)}\; \mathbf{1}(x_i \in I_i)\; P(\delta_i).
+\end{aligned}
+$$
+The posterior of the unknowns (the parameters and the censored $x_i$) is
+proportional to this expression, with $I$ and $\delta$ fixed at their observed
+values.
+
+**Conditional of $x_i$.** Write $x_{-i}$ for all the exact values other than
+$x_i$. The full conditional of $x_i$ is proportional to the joint distribution
+viewed as a function of $x_i$ alone. The two priors, every factor belonging to
+another unit $j \neq i$, the probability $P(\delta_i)$ and the constant
+$1/\sqrt{2\pi\sigma^2}$ do not contain $x_i$, so they drop out:
+$$
+P(x_i \mid \mu, \sigma^2, x_{-i}, I, \delta) \ \propto\
+\exp\Big\{-\frac{(x_i-\mu)^2}{2\sigma^2}\Big\}\, \mathbf{1}(x_i \in I_i).
+$$
+The right side involves only $\mu$, $\sigma^2$ and $I_i$. Hence, given the
+parameters and the data, the $x_i$ are independent of one another and can be
+drawn all at once. There are two cases.
+
+- **Censored** ($\delta_i = 0$, $I_i = [a_i, b_i)$). The normalizing constant
+  is the integral of the $N(\mu, \sigma^2)$ density over $I_i$. Substituting
+  $z = (x - \mu)/\sigma$,
+  $$
+  \int_{a_i}^{b_i} \frac1\sigma\, \varphi\Big(\frac{x-\mu}{\sigma}\Big) dx
+  = \int_{\alpha_i}^{\beta_i} \varphi(z)\, dz = \Phi(\beta_i) - \Phi(\alpha_i),
+  \qquad \alpha_i = \frac{a_i-\mu}{\sigma}, \quad \beta_i = \frac{b_i-\mu}{\sigma}.
+  $$
+  Dividing by it gives
+  $$
+  P(x_i \mid \mu, \sigma^2, I_i, \delta_i = 0) =
+  \frac{\sigma^{-1}\varphi\big((x_i-\mu)/\sigma\big)}{\Phi(\beta_i) - \Phi(\alpha_i)}\,
+  \mathbf{1}(a_i \le x_i < b_i),
+  $$
+  the density of $N(\mu, \sigma^2)$ truncated to $[a_i, b_i)$. For a
+  right-censored value, $b_i = \infty$ and $\Phi(\beta_i) = 1$.
+- **Not censored** ($\delta_i = 1$, $I_i$ is a single point). The indicator is
+  zero everywhere except at that point, so $x_i$ equals its observed value with
+  probability 1, and there is nothing to sample.
+
+**The Gibbs sampler.** Given all of $x$, the factors of the joint distribution
+that contain $\mu$ or $\sigma^2$ are those of the complete-data model, so the
+conditionals of $\mu$ and $\sigma^2$ are exactly those of Example 2. One Gibbs
+iteration is
 $$
 \begin{aligned}
 x_i^{(t)} & \sim P\big(x_i \mid \mu^{(t-1)}, \sigma^{2(t-1)}, I_i, \delta_i\big) \quad (\text{censored } i), \\
@@ -448,8 +503,8 @@ x_i^{(t)} & \sim P\big(x_i \mid \mu^{(t-1)}, \sigma^{2(t-1)}, I_i, \delta_i\big)
 \sigma^{2(t)} \sim P\big(\sigma^2 \mid x^{(t)}, \mu^{(t)}\big).
 \end{aligned}
 $$
-Integrating the latent $x_i$ out of the augmented model gives back exactly the
-likelihood above, since $\int_{a_i}^{b_i} \sigma^{-1}\varphi((x - \mu)/\sigma)\,dx$ is
+Integrating the latent $x_i$ out of the joint distribution gives back exactly
+the likelihood above, since $\int_{a_i}^{b_i} \sigma^{-1}\varphi((x - \mu)/\sigma)\,dx$ is
 the bracketed $\Phi$ difference.
 
 In the graph of the model (@fig-dag-censored), $x_i$ is an unknown circle

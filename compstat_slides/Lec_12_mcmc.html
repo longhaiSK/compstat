@@ -10,7 +10,7 @@
   <meta name="generator" content="quarto-1.9.37">
 
   <meta name="author" content="Longhai Li">
-  <meta name="dcterms.date" content="2026-11-27">
+  <meta name="dcterms.date" content="2026-12-01">
   <title>MCMC-slides</title>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -227,7 +227,7 @@ Longhai Li
 </div>
 </div>
 
-  <p class="date">2026-11-27</p>
+  <p class="date">2026-12-01</p>
 </section>
 <section>
 <section id="markov-chains" class="title-slide slide level1 center">
@@ -598,23 +598,46 @@ L(\mu,\sigma^2) = \prod_{i:\,\delta_i = 1}\frac1\sigma\,\varphi\Big(\frac{x_i-\m
 </span></p>
 <p>The products of <span class="math inline">\Phi</span> differences make the posterior non-standard: neither conditional of <span class="math inline">\mu</span> nor of <span class="math inline">\sigma^2</span> is normal or inverse gamma.</p>
 </section>
-<section id="example-3-data-augmentation" class="slide level2 smaller">
-<h2>Example 3: Data Augmentation</h2>
+<section id="example-3-the-joint-distribution" class="slide level2 smaller">
+<h2>Example 3: The Joint Distribution</h2>
+<p><strong>Data augmentation:</strong> treat the censored <span class="math inline">x_i</span> as extra unknowns. <span class="math display">
+P(\mu,\sigma^2,x,I,\delta) = P(\mu)\,P(\sigma^2)\prod_{i=1}^n P(x_i\mid\mu,\sigma^2)\,P(\delta_i)\,P(I_i\mid x_i,\delta_i)
+</span></p>
+<p>The censoring scheme is fixed in advance, so <span class="math inline">x_i</span> and <span class="math inline">\delta_i</span> determine <span class="math inline">I_i</span>: as a function of <span class="math inline">x_i</span>, the last factor is <span class="math inline">\mathbf{1}(x_i\in I_i)</span>. Hence <span class="math display">
+\begin{aligned}
+P(\mu,\sigma^2,x,I,\delta) ={}&amp; \frac{1}{\sqrt{2\pi\sigma_0^2}}\,e^{-(\mu-\mu_0)^2/(2\sigma_0^2)}
+\times\frac{\lambda_0^{a_0}}{\Gamma(a_0)}\,(\sigma^2)^{-(a_0+1)}e^{-\lambda_0/\sigma^2}\\
+&amp;\times\prod_{i=1}^n\frac{1}{\sqrt{2\pi\sigma^2}}\,e^{-(x_i-\mu)^2/(2\sigma^2)}\,\mathbf{1}(x_i\in I_i)\,P(\delta_i)
+\end{aligned}
+</span></p>
+<p>The posterior of <span class="math inline">(\mu,\sigma^2,</span> censored <span class="math inline">x_i)</span> is proportional to this, with <span class="math inline">I</span> and <span class="math inline">\delta</span> fixed at their observed values.</p>
+</section>
+<section id="example-3-the-conditional-of-x_i" class="slide level2 smaller">
+<h2>Example 3: The Conditional of <span class="math inline">x_i</span></h2>
+<p>Keep only the factors of the joint distribution that contain <span class="math inline">x_i</span>: <span class="math display">
+P(x_i\mid\mu,\sigma^2,x_{-i},I,\delta)\ \propto\ \exp\Big\{-\frac{(x_i-\mu)^2}{2\sigma^2}\Big\}\,\mathbf{1}(x_i\in I_i)
+</span></p>
+<p>Only <span class="math inline">\mu</span>, <span class="math inline">\sigma^2</span> and <span class="math inline">I_i</span> appear, so the <span class="math inline">x_i</span> are conditionally independent.</p>
+<p><strong>Censored</strong> (<span class="math inline">\delta_i = 0</span>, <span class="math inline">I_i = [a_i,b_i)</span>): normalize, with <span class="math inline">z = (x-\mu)/\sigma</span>, <span class="math inline">\alpha_i = (a_i-\mu)/\sigma</span>, <span class="math inline">\beta_i = (b_i-\mu)/\sigma</span>: <span class="math display">
+\int_{a_i}^{b_i}\frac1\sigma\,\varphi\Big(\frac{x-\mu}\sigma\Big)dx = \int_{\alpha_i}^{\beta_i}\varphi(z)\,dz = \Phi(\beta_i)-\Phi(\alpha_i)
+</span> <span class="math display">
+P(x_i\mid\mu,\sigma^2,I_i,\delta_i = 0) = \frac{\sigma^{-1}\varphi\big((x_i-\mu)/\sigma\big)}{\Phi(\beta_i)-\Phi(\alpha_i)}\,\mathbf{1}(a_i\le x_i&lt;b_i)
+</span></p>
+<p>This is <span class="math inline">N(\mu,\sigma^2)</span> truncated to <span class="math inline">[a_i,b_i)</span>; for right censoring, <span class="math inline">b_i = \infty</span> and <span class="math inline">\Phi(\beta_i) = 1</span>.</p>
+<p><strong>Not censored</strong> (<span class="math inline">\delta_i = 1</span>): <span class="math inline">I_i</span> is a single point, so <span class="math inline">x_i</span> equals its observed value with probability 1.</p>
+</section>
+<section id="example-3-the-gibbs-iteration" class="slide level2 smaller">
+<h2>Example 3: The Gibbs Iteration</h2>
 <div class="columns">
 <div class="column" style="width:62%;">
-<p>Treat the censored <span class="math inline">x_i</span> as extra unknowns.</p>
-<ul>
-<li>Given all <span class="math inline">x_i</span>, the data are complete: the conditionals of <span class="math inline">\mu</span> and <span class="math inline">\sigma^2</span> are exactly those of Example 2</li>
-<li>Given <span class="math inline">(\mu,\sigma^2)</span>, a censored <span class="math inline">x_i</span> has density <span class="math inline">\propto N(\mu,\sigma^2)\times I(x_i\in I_i)</span>: <span class="math display">x_i\mid\mu,\sigma^2,I_i,\delta_i = 0\ \sim\ N(\mu,\sigma^2)\text{ truncated to }[a_i,b_i)</span></li>
-</ul>
-<p>One Gibbs iteration: <span class="math display">
+<p>Given all of <span class="math inline">x</span>, the factors containing <span class="math inline">\mu</span> or <span class="math inline">\sigma^2</span> are those of the complete-data model, so their conditionals are exactly those of Example 2. One Gibbs iteration: <span class="math display">
 \begin{aligned}
 x_i^{(t)} &amp;\sim P\big(x_i\mid\mu^{(t-1)},\sigma^{2(t-1)},I_i,\delta_i\big)\ \ (\text{censored }i)\\
 \mu^{(t)} &amp;\sim P\big(\mu\mid x^{(t)},\sigma^{2(t-1)}\big)\\
 \sigma^{2(t)} &amp;\sim P\big(\sigma^2\mid x^{(t)},\mu^{(t)}\big)
 \end{aligned}
 </span></p>
-<p>Integrating <span class="math inline">x_i</span> out gives back the likelihood: <span class="math inline">\int_{a_i}^{b_i}\sigma^{-1}\varphi((x-\mu)/\sigma)\,dx</span> is the <span class="math inline">\Phi</span> difference.</p>
+<p>Integrating <span class="math inline">x_i</span> out of the joint distribution gives back the likelihood: <span class="math inline">\int_{a_i}^{b_i}\sigma^{-1}\varphi((x-\mu)/\sigma)\,dx</span> is the <span class="math inline">\Phi</span> difference.</p>
 </div><div class="column" style="width:38%;">
 <div class="cell" data-layout-align="center">
 <div class="cell-output-display">

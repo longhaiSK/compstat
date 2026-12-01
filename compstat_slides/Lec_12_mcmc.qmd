@@ -506,17 +506,51 @@ $$
 
 The products of $\Phi$ differences make the posterior non-standard: neither conditional of $\mu$ nor of $\sigma^2$ is normal or inverse gamma.
 
-## Example 3: Data Augmentation {.smaller}
+## Example 3: The Joint Distribution {.smaller}
+
+**Data augmentation:** treat the censored $x_i$ as extra unknowns.
+$$
+P(\mu,\sigma^2,x,I,\delta) = P(\mu)\,P(\sigma^2)\prod_{i=1}^n P(x_i\mid\mu,\sigma^2)\,P(\delta_i)\,P(I_i\mid x_i,\delta_i)
+$$
+
+The censoring scheme is fixed in advance, so $x_i$ and $\delta_i$ determine $I_i$: as a function of $x_i$, the last factor is $\mathbf{1}(x_i\in I_i)$. Hence
+$$
+\begin{aligned}
+P(\mu,\sigma^2,x,I,\delta) ={}& \frac{1}{\sqrt{2\pi\sigma_0^2}}\,e^{-(\mu-\mu_0)^2/(2\sigma_0^2)}
+\times\frac{\lambda_0^{a_0}}{\Gamma(a_0)}\,(\sigma^2)^{-(a_0+1)}e^{-\lambda_0/\sigma^2}\\
+&\times\prod_{i=1}^n\frac{1}{\sqrt{2\pi\sigma^2}}\,e^{-(x_i-\mu)^2/(2\sigma^2)}\,\mathbf{1}(x_i\in I_i)\,P(\delta_i)
+\end{aligned}
+$$
+
+
+The posterior of $(\mu,\sigma^2,$ censored $x_i)$ is proportional to this, with $I$ and $\delta$ fixed at their observed values.
+
+## Example 3: The Conditional of $x_i$ {.smaller}
+
+Keep only the factors of the joint distribution that contain $x_i$:
+$$
+P(x_i\mid\mu,\sigma^2,x_{-i},I,\delta)\ \propto\ \exp\Big\{-\frac{(x_i-\mu)^2}{2\sigma^2}\Big\}\,\mathbf{1}(x_i\in I_i)
+$$
+
+Only $\mu$, $\sigma^2$ and $I_i$ appear, so the $x_i$ are conditionally independent.
+
+**Censored** ($\delta_i = 0$, $I_i = [a_i,b_i)$): normalize, with $z = (x-\mu)/\sigma$, $\alpha_i = (a_i-\mu)/\sigma$, $\beta_i = (b_i-\mu)/\sigma$:
+$$
+\int_{a_i}^{b_i}\frac1\sigma\,\varphi\Big(\frac{x-\mu}\sigma\Big)dx = \int_{\alpha_i}^{\beta_i}\varphi(z)\,dz = \Phi(\beta_i)-\Phi(\alpha_i)
+$$
+$$
+P(x_i\mid\mu,\sigma^2,I_i,\delta_i = 0) = \frac{\sigma^{-1}\varphi\big((x_i-\mu)/\sigma\big)}{\Phi(\beta_i)-\Phi(\alpha_i)}\,\mathbf{1}(a_i\le x_i<b_i)
+$$
+
+This is $N(\mu,\sigma^2)$ truncated to $[a_i,b_i)$; for right censoring, $b_i = \infty$ and $\Phi(\beta_i) = 1$.
+
+**Not censored** ($\delta_i = 1$): $I_i$ is a single point, so $x_i$ equals its observed value with probability 1.
+
+## Example 3: The Gibbs Iteration {.smaller}
 
 :::: {.columns}
 ::: {.column width="62%"}
-Treat the censored $x_i$ as extra unknowns.
-
-- Given all $x_i$, the data are complete: the conditionals of $\mu$ and $\sigma^2$ are exactly those of Example 2
-- Given $(\mu,\sigma^2)$, a censored $x_i$ has density $\propto N(\mu,\sigma^2)\times I(x_i\in I_i)$:
-$$x_i\mid\mu,\sigma^2,I_i,\delta_i = 0\ \sim\ N(\mu,\sigma^2)\text{ truncated to }[a_i,b_i)$$
-
-One Gibbs iteration:
+Given all of $x$, the factors containing $\mu$ or $\sigma^2$ are those of the complete-data model, so their conditionals are exactly those of Example 2. One Gibbs iteration:
 $$
 \begin{aligned}
 x_i^{(t)} &\sim P\big(x_i\mid\mu^{(t-1)},\sigma^{2(t-1)},I_i,\delta_i\big)\ \ (\text{censored }i)\\
@@ -525,7 +559,7 @@ x_i^{(t)} &\sim P\big(x_i\mid\mu^{(t-1)},\sigma^{2(t-1)},I_i,\delta_i\big)\ \ (\
 \end{aligned}
 $$
 
-Integrating $x_i$ out gives back the likelihood: $\int_{a_i}^{b_i}\sigma^{-1}\varphi((x-\mu)/\sigma)\,dx$ is the $\Phi$ difference.
+Integrating $x_i$ out of the joint distribution gives back the likelihood: $\int_{a_i}^{b_i}\sigma^{-1}\varphi((x-\mu)/\sigma)\,dx$ is the $\Phi$ difference.
 :::
 ::: {.column width="38%"}
 ```{r}
