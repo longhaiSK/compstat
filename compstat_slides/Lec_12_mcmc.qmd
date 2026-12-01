@@ -497,10 +497,31 @@ plot(draws_gibbs[1:100, "s2"], type = "l", xlab = "t", ylab = TeX(r"($(\sigma^2)
 
 ## Example 3: The Problem {.smaller}
 
+:::: {.columns}
+::: {.column width="66%"}
 $x_1,\ldots,x_n\mid\mu,\sigma^2\overset{iid}{\sim}N(\mu,\sigma^2)$ with the priors of Example 2, but not every $x_i$ is seen exactly. For each unit we observe $(I_i,\delta_i)$:
 
 - $\delta_i = 1$: $x_i$ is **not censored**, observed exactly, $I_i = \{x_i\}$
 - $\delta_i = 0$: $x_i$ is **censored**, we only learn an interval $I_i = [a_i,b_i)$ containing it; bounded (a value known to the decade) or open-ended, $b_i = \infty$ (right censoring)
+
+In the graph, the observed $I_i$ and $\delta_i$ are shaded squares; $\delta_i$ has no arrows because it carries no information about $(\mu,\sigma^2)$.
+:::
+::: {.column width="34%"}
+```{r}
+#| label: plot-dag-censored
+#| fig-width: 4.5
+#| fig-height: 3.5
+par(mar = c(0.5, 0.5, 0.5, 0.5))
+nodes_cens <- rbind(nodes_norm[1:6, ], data.frame(
+    id = c("x", "d", "I"), label = c("x[i]", "delta[i]", "I[i]"),
+    x = c(0, 1.3, 0), y = c(-0.2, -1.4, -1.4),
+    type = c("latent", "observed_square", "observed_square")))
+edges_cens <- rbind(edges_norm, data.frame(from = "x", to = "I"))
+draw_dag(nodes_cens, edges_cens,
+         plates = list(list(x = c(-0.8, 2.0), y = c(-2.1, 0.5), label = "i = 1, ..., n")))
+```
+:::
+::::
 
 The $\delta_i$ are independent of the $x_i$ and of $(\mu,\sigma^2)$, so the likelihood is
 $$
@@ -552,8 +573,6 @@ This is $N(\mu,\sigma^2)$ truncated to $[a_i,b_i)$; for right censoring, $b_i = 
 
 ## Example 3: The Gibbs Iteration {.smaller}
 
-:::: {.columns}
-::: {.column width="62%"}
 Given all of $x$, the factors containing $\mu$ or $\sigma^2$ are those of the complete-data model, so their conditionals are exactly those of Example 2. One Gibbs iteration:
 $$
 \begin{aligned}
@@ -564,24 +583,6 @@ x_i^{(t)} &\sim P\big(x_i\mid\mu^{(t-1)},\sigma^{2(t-1)},I_i,\delta_i\big)\ \ (\
 $$
 
 Integrating $x_i$ out of the joint distribution gives back the likelihood: $\int_{a_i}^{b_i}\sigma^{-1}\varphi((x-\mu)/\sigma)\,dx$ is the $\Phi$ difference.
-:::
-::: {.column width="38%"}
-```{r}
-#| label: plot-dag-censored
-#| fig-width: 4.5
-#| fig-height: 4.6
-par(mar = c(0.5, 0.5, 0.5, 0.5))
-nodes_cens <- rbind(nodes_norm[1:6, ], data.frame(
-    id = c("x", "d", "I"), label = c("x[i]", "delta[i]", "I[i]"),
-    x = c(0, 1.3, 0), y = c(-0.2, -1.4, -1.4),
-    type = c("latent", "observed_square", "observed_square")))
-edges_cens <- rbind(edges_norm, data.frame(from = "x", to = "I"))
-draw_dag(nodes_cens, edges_cens,
-         plates = list(list(x = c(-0.8, 2.0), y = c(-2.1, 0.5), label = "i = 1, ..., n")))
-```
-$x_i$ is now unknown; the observed $I_i$ and $\delta_i$ are shaded squares. $\delta_i$ has no arrows: it carries no information about $(\mu,\sigma^2)$.
-:::
-::::
 
 ## Example 3: The Sampler
 
