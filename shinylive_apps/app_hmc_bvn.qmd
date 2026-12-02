@@ -70,14 +70,14 @@ propose <- function(s, theta, z, u, eps, L) {
     tr
 }
 
-## L random-walk Metropolis steps from theta; step l proposes theta + eps M^{-1} p_l
+## L random-walk Metropolis steps from theta; step l proposes theta + s M^{-1} p_l
 ## with a fresh p_l ~ N(0, M) (rows of Z are N(0, I) draws) and is accepted on its own
-rwalk <- function(s, theta, Z, U, eps, L) {
+rwalk <- function(s, theta, Z, U, step, L) {
     th <- matrix(NA_real_, L + 1, 2); th[1, ] <- theta; acc <- 0
     logpi <- function(x) -0.5 * sum(x * drop(s$Sinv %*% x))
     for (l in seq_len(L)) {
         p <- drop(s$R %*% (sqrt(s$l) * Z[l, ]))
-        prop <- theta + eps * drop(s$Minv %*% p)
+        prop <- theta + step * drop(s$Minv %*% p)
         if (log(U[l]) < logpi(prop) - logpi(theta)) { theta <- prop; acc <- acc + 1 }
         th[l + 1, ] <- theta
     }
@@ -112,7 +112,9 @@ ui <- fluidPage(
                 actionButton("newp", "New momentum p"),
                 actionButton("nxt", "Leapfrog", class = "btn-primary"),
                 actionButton("run", "Run 100 iterations")),
-            div(tags$b(style = "color:#7b3294", HTML("Random walk (L steps of size &epsilon;): ")),
+            div(style = "display:flex;align-items:center;gap:8px",
+                tags$b(style = "color:#7b3294", "Random walk (L steps):"),
+                div(style = "width:200px", sliderInput("rw_eps", "random-walk step size s", 0.01, 3, 1, step = 0.01)),
                 actionButton("rw_reset", "Reset chain"),
                 actionButton("rw_new", "New steps"),
                 actionButton("rw_nxt", "Walk L steps", style = "background:#7b3294;color:white"),
@@ -135,15 +137,17 @@ server <- function(input, output, session) {
 
     s <- reactive(setup(input$rho, input$l1, input$l2, input$alpha))
     traj <- reactive(propose(s(), rv$theta, rv$z, rv$u, input$eps, input$L))
-    rw <- reactive(rwalk(s(), rv$rw_theta, rv$rw_Z, rv$rw_U, input$eps, input$L))
+    rw <- reactive(rwalk(s(), rv$rw_theta, rv$rw_Z, rv$rw_U, input$rw_eps, input$L))
 
     clear_chain <- function() { rv$chain <- matrix(numeric(0), 0, 2); rv$n <- 0; rv$acc <- 0 }
     clear_rw <- function() { rv$rw_chain <- matrix(numeric(0), 0, 2); rv$rw_n <- 0; rv$rw_acc <- 0 }
     ## draws made with different settings are not mixed together
-    observeEvent(list(input$rho, input$eps, input$L, input$l1, input$l2, input$alpha),
+    observeEvent(list(input$rho, input$L, input$l1, input$l2, input$alpha),
                  { clear_chain(); clear_rw() }, ignoreInit = TRUE)
+    observeEvent(input$eps, clear_chain(), ignoreInit = TRUE)
+    observeEvent(input$rw_eps, clear_rw(), ignoreInit = TRUE)
 
-    ## random walk: the same eps, L and M, one density evaluation per step
+    ## random walk: the same L and M, its own step size s, one density evaluation per step
     rw_draws <- function() { rv$rw_Z <- matrix(rnorm(200), 100); rv$rw_U <- runif(100) }
     observeEvent(input$rw_nxt, {
         w <- rw(); rv$rw_theta <- w$theta[input$L + 1, ]
@@ -155,7 +159,7 @@ server <- function(input, output, session) {
         st <- s(); theta <- rv$rw_theta; Z <- rv$rw_Z; U <- rv$rw_U; acc <- 0
         out <- matrix(NA_real_, 100, 2)
         for (i in 1:100) {
-            w <- rwalk(st, theta, Z, U, input$eps, input$L)
+            w <- rwalk(st, theta, Z, U, input$rw_eps, input$L)
             theta <- w$theta[input$L + 1, ]; acc <- acc + w$acc; out[i, ] <- theta
             Z <- matrix(rnorm(200), 100); U <- runif(100)
         }
@@ -299,14 +303,14 @@ Shows one Hamiltonian Monte Carlo trajectory at a time for a correlated bivariat
 
 **Controls.** Changing $\epsilon$, $L$ or $M$ redraws the trajectory **from the same starting position with the same random numbers**, so the effect of the setting can be compared directly. *Reset chain* returns to $\theta=(-2,-2)$; *New momentum p* redraws the momentum at the same position; *Leapfrog* applies the accept/reject decision to the trajectory shown and moves on; *Run 100 iterations* adds 100 draws. Changing a slider clears the stored draws. *Set M = I* and *Set M = $\Sigma^{-1}$* fill in the $M$ sliders.
 
-**Random walk for comparison.** The purple buttons run random-walk Metropolis with the same $\epsilon$, $L$ and $M$. One iteration makes $L$ steps; step $l$ proposes $\theta+\epsilon M^{-1}p_l$ with a fresh $p_l\sim N_2(0,M)$, which is the first move of a leapfrog step without the gradient, and accepts it on its own with probability $\min\{1,\pi(\theta^*)/\pi(\theta)\}$. For this target a gradient costs about as much as a density evaluation, so one random-walk iteration and one HMC trajectory cost about the same. The random walk has its own chain, its own *Reset chain*, and *New steps* to redraw its $L$ steps.
+**Random walk for comparison.** The purple controls run random-walk Metropolis with the same $L$ and $M$ but its own step size $s$, since the best step for a random walk is not the best leapfrog step. One iteration makes $L$ steps; step $l$ proposes $\theta+sM^{-1}p_l$ with a fresh $p_l\sim N_2(0,M)$, that is, a $N_2(0,s^2M^{-1})$ increment shaped by the same preconditioner as HMC, and accepts it on its own with probability $\min\{1,\pi(\theta^*)/\pi(\theta)\}$. For this target a gradient costs about as much as a density evaluation, so one random-walk iteration and one HMC trajectory cost about the same. The random walk has its own chain, its own *Reset chain*, and *New steps* to redraw its $L$ steps; changing $s$ clears its chain.
 
 **What to try** (with the default $\rho=0.95$).
 
 1. **Step size.** With $M=I$ the leapfrog is stable only if $\epsilon<2\sqrt{1-\rho}\approx0.447$. Move $\epsilon$ from 0.2 to 0.43: the energy error grows and the acceptance rate drops to about a half. At 0.46 the energy explodes and almost every proposal is rejected.
 2. **Number of steps.** With $\epsilon=0.2$, set $L=1$: each proposal is a short, random-walk-like move and successive draws are highly correlated. Around $L=10$ successive draws are nearly uncorrelated. With larger $L$ the trajectory turns back and retraces ground it has covered, which costs gradient evaluations without going further.
 3. **Mass matrix.** Press *Set M = $\Sigma^{-1}$*. The stability limit rises to about 2, the condition number falls to 1, and the energy error nearly vanishes. Now $\epsilon=1$ with $L=2$ is enough, 2 gradient steps instead of 10.
-4. **Random walk versus HMC.** With $M=I$, $\epsilon=0.2$ and $L=20$, press *Walk L steps* a few times and compare the distance moved with that of the HMC proposal. The random walk changes direction at every step and covers about $\sqrt{L}\,\epsilon$, while HMC keeps one momentum for the whole trajectory and covers up to about $L\epsilon$ along the ridge. Press both *Run 100 iterations* buttons: the HMC draws jump across the whole ellipse, while the random-walk draws creep along the ridge (lag-1 autocorrelation about 0.86, against about $-0.9$ for HMC, whose proposals often land on the opposite side).
+4. **Random walk versus HMC.** With $M=I$, $\epsilon=0.2$ and $L=20$, press *Walk L steps* a few times and compare the distance moved with that of the HMC proposal. The random walk changes direction at every step, so it covers about $\sqrt{L}$ steps' worth of distance, while HMC keeps one momentum for the whole trajectory and covers up to about $L\epsilon$ along the ridge. Then tune $s$: at $s=0.2$ about 70% of steps are accepted but the walk barely moves; around $s=1$ (about 25% accepted) it does best, and beyond that most steps are rejected. Even tuned, press both *Run 100 iterations* buttons: the HMC draws jump across the whole ellipse (lag-1 autocorrelation about $-0.9$, the proposal often lands on the opposite side), while the random-walk draws still creep along the ridge (about 0.85 at $s=0.2$ and 0.35 at $s=1$).
 5. **A badly chosen mass matrix.** Keep $\lambda_1$ and $\lambda_2$ from step 3 but change $\alpha$ from 45 to 135 degrees. This is worse than $M=I$: the stability limit drops to about 0.32 and the condition number rises above 1000.
 
 :::: {.callout-note collapse="true" title="R source for this app"}
@@ -375,14 +379,14 @@ propose <- function(s, theta, z, u, eps, L) {
     tr
 }
 
-## L random-walk Metropolis steps from theta; step l proposes theta + eps M^{-1} p_l
+## L random-walk Metropolis steps from theta; step l proposes theta + s M^{-1} p_l
 ## with a fresh p_l ~ N(0, M) (rows of Z are N(0, I) draws) and is accepted on its own
-rwalk <- function(s, theta, Z, U, eps, L) {
+rwalk <- function(s, theta, Z, U, step, L) {
     th <- matrix(NA_real_, L + 1, 2); th[1, ] <- theta; acc <- 0
     logpi <- function(x) -0.5 * sum(x * drop(s$Sinv %*% x))
     for (l in seq_len(L)) {
         p <- drop(s$R %*% (sqrt(s$l) * Z[l, ]))
-        prop <- theta + eps * drop(s$Minv %*% p)
+        prop <- theta + step * drop(s$Minv %*% p)
         if (log(U[l]) < logpi(prop) - logpi(theta)) { theta <- prop; acc <- acc + 1 }
         th[l + 1, ] <- theta
     }
@@ -417,7 +421,9 @@ ui <- fluidPage(
                 actionButton("newp", "New momentum p"),
                 actionButton("nxt", "Leapfrog", class = "btn-primary"),
                 actionButton("run", "Run 100 iterations")),
-            div(tags$b(style = "color:#7b3294", HTML("Random walk (L steps of size &epsilon;): ")),
+            div(style = "display:flex;align-items:center;gap:8px",
+                tags$b(style = "color:#7b3294", "Random walk (L steps):"),
+                div(style = "width:200px", sliderInput("rw_eps", "random-walk step size s", 0.01, 3, 1, step = 0.01)),
                 actionButton("rw_reset", "Reset chain"),
                 actionButton("rw_new", "New steps"),
                 actionButton("rw_nxt", "Walk L steps", style = "background:#7b3294;color:white"),
@@ -440,15 +446,17 @@ server <- function(input, output, session) {
 
     s <- reactive(setup(input$rho, input$l1, input$l2, input$alpha))
     traj <- reactive(propose(s(), rv$theta, rv$z, rv$u, input$eps, input$L))
-    rw <- reactive(rwalk(s(), rv$rw_theta, rv$rw_Z, rv$rw_U, input$eps, input$L))
+    rw <- reactive(rwalk(s(), rv$rw_theta, rv$rw_Z, rv$rw_U, input$rw_eps, input$L))
 
     clear_chain <- function() { rv$chain <- matrix(numeric(0), 0, 2); rv$n <- 0; rv$acc <- 0 }
     clear_rw <- function() { rv$rw_chain <- matrix(numeric(0), 0, 2); rv$rw_n <- 0; rv$rw_acc <- 0 }
     ## draws made with different settings are not mixed together
-    observeEvent(list(input$rho, input$eps, input$L, input$l1, input$l2, input$alpha),
+    observeEvent(list(input$rho, input$L, input$l1, input$l2, input$alpha),
                  { clear_chain(); clear_rw() }, ignoreInit = TRUE)
+    observeEvent(input$eps, clear_chain(), ignoreInit = TRUE)
+    observeEvent(input$rw_eps, clear_rw(), ignoreInit = TRUE)
 
-    ## random walk: the same eps, L and M, one density evaluation per step
+    ## random walk: the same L and M, its own step size s, one density evaluation per step
     rw_draws <- function() { rv$rw_Z <- matrix(rnorm(200), 100); rv$rw_U <- runif(100) }
     observeEvent(input$rw_nxt, {
         w <- rw(); rv$rw_theta <- w$theta[input$L + 1, ]
@@ -460,7 +468,7 @@ server <- function(input, output, session) {
         st <- s(); theta <- rv$rw_theta; Z <- rv$rw_Z; U <- rv$rw_U; acc <- 0
         out <- matrix(NA_real_, 100, 2)
         for (i in 1:100) {
-            w <- rwalk(st, theta, Z, U, input$eps, input$L)
+            w <- rwalk(st, theta, Z, U, input$rw_eps, input$L)
             theta <- w$theta[input$L + 1, ]; acc <- acc + w$acc; out[i, ] <- theta
             Z <- matrix(rnorm(200), 100); U <- runif(100)
         }
