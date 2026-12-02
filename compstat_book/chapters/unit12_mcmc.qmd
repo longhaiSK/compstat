@@ -59,7 +59,7 @@ $$
 &= \pi(\theta') \underbrace{\int T(\theta' \to \theta)\, d\theta}_{=\,1} = \pi(\theta').
 \end{aligned}
 $$
-Every construction in this chapter — Gibbs, Metropolis–Hastings, Hamiltonian Monte Carlo — is a recipe for building a $T$ that satisfies detailed balance (or, for Gibbs, invariance directly) with respect to a *given* target $\pi$, so that simulating the chain long enough and discarding an initial **burn-in** period produces (dependent) draws from $\pi$.
+Every construction in this chapter — Gibbs, Metropolis–Hastings, Hamiltonian Monte Carlo — is a recipe for building a $T$ that satisfies detailed balance (for Gibbs, each single-coordinate update does; a full sweep is then invariant but not necessarily reversible) with respect to a *given* target $\pi$, so that simulating the chain long enough and discarding an initial **burn-in** period produces (dependent) draws from $\pi$.
 
 ### Example 1: Two Random Walks on a Cycle
 
@@ -201,7 +201,21 @@ $$
 \theta_1^{(t)} \sim \pi\big(\theta_1 \mid \theta_2^{(t-1)}\big), \qquad
 \theta_2^{(t)} \sim \pi\big(\theta_2 \mid \theta_1^{(t)}\big).
 $$
-Each half-step leaves $\pi$ invariant: if $(\theta_1, \theta_2) \sim \pi$, then $\theta_2 \sim \pi(\theta_2)$ (its marginal), and replacing $\theta_1$ by a fresh draw from $\pi(\theta_1 \mid \theta_2)$ produces a pair with joint density $\pi(\theta_2)\,\pi(\theta_1 \mid \theta_2) = \pi(\theta_1, \theta_2)$ — exactly $\pi$ again. Cycling through both coordinates therefore also leaves $\pi$ invariant, and as long as the full conditionals are everywhere positive the chain is irreducible and aperiodic. No proposal, no acceptance step, no tuning: Gibbs sampling only needs full conditionals that can be sampled.
+Each step replaces one coordinate by a draw from its full conditional given the **current** values of the others. No proposal, no acceptance step, no tuning: Gibbs sampling only needs full conditionals that can be sampled.
+
+**Each block update is reversible.** Write $T_1$ for the update of $\theta_1$. It moves $(\theta_1,\theta_2)\to(\theta_1',\theta_2)$ with density $\pi(\theta_1'\mid\theta_2)$ and leaves $\theta_2$ unchanged (moves that change $\theta_2$ have density $0$). For such a move,
+$$
+\pi(\theta_1,\theta_2)\,\pi(\theta_1'\mid\theta_2) = \pi(\theta_2)\,\pi(\theta_1\mid\theta_2)\,\pi(\theta_1'\mid\theta_2),
+$$
+which is symmetric in $\theta_1\leftrightarrow\theta_1'$, so $T_1$ satisfies detailed balance with respect to $\pi$; the same holds for the update $T_2$ of $\theta_2$. Equivalently, a Gibbs update is a Metropolis–Hastings step (@sec-mh) whose proposal is the full conditional itself, for which the acceptance probability is always $1$.
+
+**Each block update leaves $\pi$ invariant.** This follows from detailed balance, but it is also immediate: if $(\theta_1, \theta_2) \sim \pi$, then $\theta_2 \sim \pi(\theta_2)$ (its marginal), and a fresh draw $\theta_1' \sim \pi(\theta_1 \mid \theta_2)$ gives a pair with joint density
+$$
+\pi(\theta_2)\,\pi(\theta_1' \mid \theta_2) = \pi(\theta_1', \theta_2),
+$$
+exactly $\pi$ again.
+
+**The full sweep.** One iteration of the sampler is the composition $T = T_1T_2$, which leaves $\pi$ invariant because each factor does. It is, however, in general *not* reversible: undoing a sweep means updating $\theta_2$ first and then $\theta_1$, so the time-reversal of $T_1T_2$ is $T_2T_1$, and the two agree only in special cases (for example, $\theta_1$ and $\theta_2$ independent under $\pi$). Reversible versions exist: the **random scan** $\tfrac12T_1+\tfrac12T_2$ updates a randomly chosen coordinate, and the **symmetric scan** $T_1T_2T_1$ sweeps forward and back. Reversibility is not needed for valid MCMC, though: invariance, irreducibility and aperiodicity suffice, and with everywhere-positive full conditionals the Gibbs chain is irreducible and aperiodic.
 
 ### Data augmentation
 
@@ -825,7 +839,7 @@ the sample standard deviation is `r round(sd(y_cauchy), 2)`, both dragged far
 off by the outliers, while the posterior mean of $\mu$ stays near the centre of
 the bulk of the data. []{#gibbs-cauchy-app}A [shinylive app](../../shinylive_apps/app_gibbs_cauchy.html) runs this sampler one conditional update at a time: it shows the $v$, $\mu$ and $\sigma$ updates as separate steps on the exact posterior, and the latent variances $v_i$ of the outliers.
 
-## Metropolis–Hastings
+## Metropolis–Hastings {#sec-mh}
 
 ### The algorithm
 

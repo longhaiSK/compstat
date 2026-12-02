@@ -310,7 +310,7 @@ window.Quarto = {
   <li><a href="#the-sampler-and-a-check-against-the-exact-posterior" id="toc-the-sampler-and-a-check-against-the-exact-posterior" class="nav-link" data-scroll-target="#the-sampler-and-a-check-against-the-exact-posterior"><span class="header-section-number">12.2.5.6</span> The sampler and a check against the exact posterior</a></li>
   </ul></li>
   </ul></li>
-  <li><a href="#metropolishastings" id="toc-metropolishastings" class="nav-link" data-scroll-target="#metropolishastings"><span class="header-section-number">12.3</span> Metropolis–Hastings</a>
+  <li><a href="#sec-mh" id="toc-sec-mh" class="nav-link" data-scroll-target="#sec-mh"><span class="header-section-number">12.3</span> Metropolis–Hastings</a>
   <ul>
   <li><a href="#the-algorithm" id="toc-the-algorithm" class="nav-link" data-scroll-target="#the-algorithm"><span class="header-section-number">12.3.1</span> The algorithm</a></li>
   <li><a href="#random-walk-metropolis" id="toc-random-walk-metropolis" class="nav-link" data-scroll-target="#random-walk-metropolis"><span class="header-section-number">12.3.2</span> Random-walk Metropolis</a></li>
@@ -418,7 +418,7 @@ P\big(\theta^{(i)} \mid \theta^{(0)}, \ldots, \theta^{(i-1)}\big) = T\big(\theta
 &amp;= \int \pi(\theta')\, T(\theta' \to \theta) \, d\theta \\
 &amp;= \pi(\theta') \underbrace{\int T(\theta' \to \theta)\, d\theta}_{=\,1} = \pi(\theta').
 \end{aligned}
-\]</span> Every construction in this chapter — Gibbs, Metropolis–Hastings, Hamiltonian Monte Carlo — is a recipe for building a <span class="math inline">\(T\)</span> that satisfies detailed balance (or, for Gibbs, invariance directly) with respect to a <em>given</em> target <span class="math inline">\(\pi\)</span>, so that simulating the chain long enough and discarding an initial <strong>burn-in</strong> period produces (dependent) draws from <span class="math inline">\(\pi\)</span>.</p>
+\]</span> Every construction in this chapter — Gibbs, Metropolis–Hastings, Hamiltonian Monte Carlo — is a recipe for building a <span class="math inline">\(T\)</span> that satisfies detailed balance (for Gibbs, each single-coordinate update does; a full sweep is then invariant but not necessarily reversible) with respect to a <em>given</em> target <span class="math inline">\(\pi\)</span>, so that simulating the chain long enough and discarding an initial <strong>burn-in</strong> period produces (dependent) draws from <span class="math inline">\(\pi\)</span>.</p>
 </section>
 <section id="example-1-two-random-walks-on-a-cycle" class="level3" data-number="12.1.3">
 <h3 data-number="12.1.3" class="anchored" data-anchor-id="example-1-two-random-walks-on-a-cycle"><span class="header-section-number">12.1.3</span> Example 1: Two Random Walks on a Cycle</h3>
@@ -661,7 +661,14 @@ Table&nbsp;12.1: Compares the long-run state frequencies of the two simulated ra
 <p>Suppose <span class="math inline">\(\theta = (\theta_1, \theta_2)\)</span> and both full conditionals <span class="math inline">\(\pi(\theta_1 \mid \theta_2)\)</span> and <span class="math inline">\(\pi(\theta_2 \mid \theta_1)\)</span> can be sampled directly, even though the joint <span class="math inline">\(\pi(\theta_1, \theta_2)\)</span> has no closed form or cannot be sampled directly. The <strong>Gibbs sampler</strong> alternates <span class="math display">\[
 \theta_1^{(t)} \sim \pi\big(\theta_1 \mid \theta_2^{(t-1)}\big), \qquad
 \theta_2^{(t)} \sim \pi\big(\theta_2 \mid \theta_1^{(t)}\big).
-\]</span> Each half-step leaves <span class="math inline">\(\pi\)</span> invariant: if <span class="math inline">\((\theta_1, \theta_2) \sim \pi\)</span>, then <span class="math inline">\(\theta_2 \sim \pi(\theta_2)\)</span> (its marginal), and replacing <span class="math inline">\(\theta_1\)</span> by a fresh draw from <span class="math inline">\(\pi(\theta_1 \mid \theta_2)\)</span> produces a pair with joint density <span class="math inline">\(\pi(\theta_2)\,\pi(\theta_1 \mid \theta_2) = \pi(\theta_1, \theta_2)\)</span> — exactly <span class="math inline">\(\pi\)</span> again. Cycling through both coordinates therefore also leaves <span class="math inline">\(\pi\)</span> invariant, and as long as the full conditionals are everywhere positive the chain is irreducible and aperiodic. No proposal, no acceptance step, no tuning: Gibbs sampling only needs full conditionals that can be sampled.</p>
+\]</span> Each step replaces one coordinate by a draw from its full conditional given the <strong>current</strong> values of the others. No proposal, no acceptance step, no tuning: Gibbs sampling only needs full conditionals that can be sampled.</p>
+<p><strong>Each block update is reversible.</strong> Write <span class="math inline">\(T_1\)</span> for the update of <span class="math inline">\(\theta_1\)</span>. It moves <span class="math inline">\((\theta_1,\theta_2)\to(\theta_1',\theta_2)\)</span> with density <span class="math inline">\(\pi(\theta_1'\mid\theta_2)\)</span> and leaves <span class="math inline">\(\theta_2\)</span> unchanged (moves that change <span class="math inline">\(\theta_2\)</span> have density <span class="math inline">\(0\)</span>). For such a move, <span class="math display">\[
+\pi(\theta_1,\theta_2)\,\pi(\theta_1'\mid\theta_2) = \pi(\theta_2)\,\pi(\theta_1\mid\theta_2)\,\pi(\theta_1'\mid\theta_2),
+\]</span> which is symmetric in <span class="math inline">\(\theta_1\leftrightarrow\theta_1'\)</span>, so <span class="math inline">\(T_1\)</span> satisfies detailed balance with respect to <span class="math inline">\(\pi\)</span>; the same holds for the update <span class="math inline">\(T_2\)</span> of <span class="math inline">\(\theta_2\)</span>. Equivalently, a Gibbs update is a Metropolis–Hastings step (<a href="#sec-mh" class="quarto-xref"><span>Section 12.3</span></a>) whose proposal is the full conditional itself, for which the acceptance probability is always <span class="math inline">\(1\)</span>.</p>
+<p><strong>Each block update leaves <span class="math inline">\(\pi\)</span> invariant.</strong> This follows from detailed balance, but it is also immediate: if <span class="math inline">\((\theta_1, \theta_2) \sim \pi\)</span>, then <span class="math inline">\(\theta_2 \sim \pi(\theta_2)\)</span> (its marginal), and a fresh draw <span class="math inline">\(\theta_1' \sim \pi(\theta_1 \mid \theta_2)\)</span> gives a pair with joint density <span class="math display">\[
+\pi(\theta_2)\,\pi(\theta_1' \mid \theta_2) = \pi(\theta_1', \theta_2),
+\]</span> exactly <span class="math inline">\(\pi\)</span> again.</p>
+<p><strong>The full sweep.</strong> One iteration of the sampler is the composition <span class="math inline">\(T = T_1T_2\)</span>, which leaves <span class="math inline">\(\pi\)</span> invariant because each factor does. It is, however, in general <em>not</em> reversible: undoing a sweep means updating <span class="math inline">\(\theta_2\)</span> first and then <span class="math inline">\(\theta_1\)</span>, so the time-reversal of <span class="math inline">\(T_1T_2\)</span> is <span class="math inline">\(T_2T_1\)</span>, and the two agree only in special cases (for example, <span class="math inline">\(\theta_1\)</span> and <span class="math inline">\(\theta_2\)</span> independent under <span class="math inline">\(\pi\)</span>). Reversible versions exist: the <strong>random scan</strong> <span class="math inline">\(\tfrac12T_1+\tfrac12T_2\)</span> updates a randomly chosen coordinate, and the <strong>symmetric scan</strong> <span class="math inline">\(T_1T_2T_1\)</span> sweeps forward and back. Reversibility is not needed for valid MCMC, though: invariance, irreducibility and aperiodicity suffice, and with everywhere-positive full conditionals the Gibbs chain is irreducible and aperiodic.</p>
 </section>
 <section id="data-augmentation" class="level3" data-number="12.2.2">
 <h3 data-number="12.2.2" class="anchored" data-anchor-id="data-augmentation"><span class="header-section-number">12.2.2</span> Data augmentation</h3>
@@ -845,17 +852,17 @@ Table&nbsp;12.2: Summarizes the posterior distribution obtained from the Gibbs s
 <tbody>
 <tr class="odd">
 <td style="text-align: left;">mu</td>
-<td style="text-align: right;">10.141</td>
-<td style="text-align: right;">0.330</td>
-<td style="text-align: right;">9.489</td>
-<td style="text-align: right;">10.791</td>
+<td style="text-align: right;">10.130</td>
+<td style="text-align: right;">0.324</td>
+<td style="text-align: right;">9.488</td>
+<td style="text-align: right;">10.768</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">sigma</td>
-<td style="text-align: right;">2.293</td>
-<td style="text-align: right;">0.239</td>
-<td style="text-align: right;">1.885</td>
-<td style="text-align: right;">2.809</td>
+<td style="text-align: right;">2.255</td>
+<td style="text-align: right;">0.230</td>
+<td style="text-align: right;">1.862</td>
+<td style="text-align: right;">2.751</td>
 </tr>
 </tbody>
 </table>
@@ -1296,8 +1303,8 @@ Table&nbsp;12.4: Checks the data-augmentation Gibbs sampler for the Cauchy model
 </section>
 </section>
 </section>
-<section id="metropolishastings" class="level2" data-number="12.3">
-<h2 data-number="12.3" class="anchored" data-anchor-id="metropolishastings"><span class="header-section-number">12.3</span> Metropolis–Hastings</h2>
+<section id="sec-mh" class="level2" data-number="12.3">
+<h2 data-number="12.3" class="anchored" data-anchor-id="sec-mh"><span class="header-section-number">12.3</span> Metropolis–Hastings</h2>
 <section id="the-algorithm" class="level3" data-number="12.3.1">
 <h3 data-number="12.3.1" class="anchored" data-anchor-id="the-algorithm"><span class="header-section-number">12.3.1</span> The algorithm</h3>
 <p>Gibbs sampling needs full conditionals that are both known and directly sample-able — a strong requirement outside conjugate models. <strong>Metropolis–Hastings (MH)</strong> needs only a target <span class="math inline">\(\pi(\theta)\)</span> computable up to a constant and <em>any</em> proposal distribution <span class="math inline">\(\tilde T(\theta^* \mid \theta)\)</span> we can sample from. Starting from <span class="math inline">\(\theta^{(0)}\)</span>, repeat:</p>
@@ -1901,24 +1908,24 @@ Table&nbsp;12.6: Validates Stan’s sampler against the samplers written by hand
 <tbody>
 <tr class="odd">
 <td style="text-align: left;">Gibbs</td>
-<td style="text-align: right;">10.141</td>
-<td style="text-align: right;">0.330</td>
-<td style="text-align: right;">2.293</td>
-<td style="text-align: right;">0.239</td>
+<td style="text-align: right;">10.130</td>
+<td style="text-align: right;">0.324</td>
+<td style="text-align: right;">2.255</td>
+<td style="text-align: right;">0.230</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">Metropolis-Hastings</td>
-<td style="text-align: right;">10.141</td>
-<td style="text-align: right;">0.325</td>
-<td style="text-align: right;">2.298</td>
-<td style="text-align: right;">0.236</td>
+<td style="text-align: right;">10.128</td>
+<td style="text-align: right;">0.320</td>
+<td style="text-align: right;">2.257</td>
+<td style="text-align: right;">0.225</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">Stan (NUTS)</td>
-<td style="text-align: right;">10.132</td>
-<td style="text-align: right;">0.326</td>
-<td style="text-align: right;">2.295</td>
-<td style="text-align: right;">0.245</td>
+<td style="text-align: right;">10.128</td>
+<td style="text-align: right;">0.325</td>
+<td style="text-align: right;">2.262</td>
+<td style="text-align: right;">0.230</td>
 </tr>
 </tbody>
 </table>
@@ -2177,100 +2184,100 @@ Table&nbsp;12.8: Summarizes the posterior distribution of the first ten coeffici
 <td style="text-align: left;">beta[1]</td>
 <td style="text-align: right;">1</td>
 <td style="text-align: right;">0.977</td>
-<td style="text-align: right;">0.391</td>
-<td style="text-align: right;">0.043</td>
-<td style="text-align: right;">1.727</td>
-<td style="text-align: right;">2713</td>
+<td style="text-align: right;">0.392</td>
+<td style="text-align: right;">0.055</td>
+<td style="text-align: right;">1.735</td>
+<td style="text-align: right;">3125</td>
 <td style="text-align: right;">1.001</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">beta[2]</td>
 <td style="text-align: right;">-1</td>
-<td style="text-align: right;">-1.215</td>
-<td style="text-align: right;">0.372</td>
-<td style="text-align: right;">-1.983</td>
-<td style="text-align: right;">-0.521</td>
-<td style="text-align: right;">5868</td>
-<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">-1.211</td>
+<td style="text-align: right;">0.377</td>
+<td style="text-align: right;">-1.991</td>
+<td style="text-align: right;">-0.503</td>
+<td style="text-align: right;">4083</td>
+<td style="text-align: right;">1.001</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">beta[3]</td>
 <td style="text-align: right;">0</td>
-<td style="text-align: right;">-0.035</td>
-<td style="text-align: right;">0.123</td>
-<td style="text-align: right;">-0.404</td>
-<td style="text-align: right;">0.124</td>
-<td style="text-align: right;">6675</td>
-<td style="text-align: right;">1.001</td>
+<td style="text-align: right;">-0.032</td>
+<td style="text-align: right;">0.115</td>
+<td style="text-align: right;">-0.369</td>
+<td style="text-align: right;">0.126</td>
+<td style="text-align: right;">7064</td>
+<td style="text-align: right;">1.000</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">beta[4]</td>
 <td style="text-align: right;">0</td>
-<td style="text-align: right;">-0.036</td>
+<td style="text-align: right;">-0.038</td>
 <td style="text-align: right;">0.119</td>
-<td style="text-align: right;">-0.386</td>
-<td style="text-align: right;">0.118</td>
-<td style="text-align: right;">7601</td>
+<td style="text-align: right;">-0.389</td>
+<td style="text-align: right;">0.113</td>
+<td style="text-align: right;">7029</td>
 <td style="text-align: right;">1.000</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">beta[5]</td>
 <td style="text-align: right;">0</td>
-<td style="text-align: right;">0.032</td>
-<td style="text-align: right;">0.115</td>
-<td style="text-align: right;">-0.129</td>
-<td style="text-align: right;">0.363</td>
-<td style="text-align: right;">7517</td>
+<td style="text-align: right;">0.028</td>
+<td style="text-align: right;">0.109</td>
+<td style="text-align: right;">-0.124</td>
+<td style="text-align: right;">0.336</td>
+<td style="text-align: right;">6680</td>
 <td style="text-align: right;">1.000</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">beta[6]</td>
 <td style="text-align: right;">0</td>
-<td style="text-align: right;">-0.023</td>
-<td style="text-align: right;">0.101</td>
-<td style="text-align: right;">-0.302</td>
+<td style="text-align: right;">-0.021</td>
+<td style="text-align: right;">0.095</td>
+<td style="text-align: right;">-0.287</td>
 <td style="text-align: right;">0.129</td>
-<td style="text-align: right;">6936</td>
+<td style="text-align: right;">7711</td>
 <td style="text-align: right;">1.000</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">beta[7]</td>
 <td style="text-align: right;">0</td>
-<td style="text-align: right;">0.002</td>
-<td style="text-align: right;">0.085</td>
-<td style="text-align: right;">-0.173</td>
-<td style="text-align: right;">0.190</td>
-<td style="text-align: right;">8124</td>
-<td style="text-align: right;">1.001</td>
+<td style="text-align: right;">0.001</td>
+<td style="text-align: right;">0.088</td>
+<td style="text-align: right;">-0.186</td>
+<td style="text-align: right;">0.201</td>
+<td style="text-align: right;">7788</td>
+<td style="text-align: right;">1.000</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">beta[8]</td>
 <td style="text-align: right;">0</td>
-<td style="text-align: right;">-0.037</td>
+<td style="text-align: right;">-0.038</td>
 <td style="text-align: right;">0.121</td>
-<td style="text-align: right;">-0.404</td>
+<td style="text-align: right;">-0.386</td>
 <td style="text-align: right;">0.112</td>
-<td style="text-align: right;">7818</td>
+<td style="text-align: right;">6547</td>
 <td style="text-align: right;">1.000</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">beta[9]</td>
 <td style="text-align: right;">0</td>
-<td style="text-align: right;">-0.012</td>
-<td style="text-align: right;">0.089</td>
-<td style="text-align: right;">-0.248</td>
-<td style="text-align: right;">0.152</td>
-<td style="text-align: right;">7483</td>
+<td style="text-align: right;">-0.011</td>
+<td style="text-align: right;">0.088</td>
+<td style="text-align: right;">-0.241</td>
+<td style="text-align: right;">0.151</td>
+<td style="text-align: right;">7810</td>
 <td style="text-align: right;">1.000</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">beta[10]</td>
 <td style="text-align: right;">0</td>
-<td style="text-align: right;">-0.009</td>
-<td style="text-align: right;">0.087</td>
-<td style="text-align: right;">-0.227</td>
-<td style="text-align: right;">0.156</td>
-<td style="text-align: right;">7305</td>
+<td style="text-align: right;">-0.011</td>
+<td style="text-align: right;">0.091</td>
+<td style="text-align: right;">-0.238</td>
+<td style="text-align: right;">0.159</td>
+<td style="text-align: right;">8120</td>
 <td style="text-align: right;">1.000</td>
 </tr>
 </tbody>
@@ -2399,15 +2406,15 @@ Table&nbsp;12.9: Summarizes the classifications of 1,000 test cases by each meth
 <tbody>
 <tr class="odd">
 <td style="text-align: left;">Bayes, horseshoe prior</td>
-<td style="text-align: right;">369</td>
-<td style="text-align: right;">106</td>
+<td style="text-align: right;">370</td>
+<td style="text-align: right;">105</td>
 <td style="text-align: right;">180</td>
 <td style="text-align: right;">345</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">Bayes, N(0, 2.5^2) prior</td>
-<td style="text-align: right;">330</td>
-<td style="text-align: right;">145</td>
+<td style="text-align: right;">327</td>
+<td style="text-align: right;">148</td>
 <td style="text-align: right;">222</td>
 <td style="text-align: right;">303</td>
 </tr>
@@ -2467,13 +2474,13 @@ Table&nbsp;12.10: Compares the test-set predictions of the Bayesian logistic reg
 <tbody>
 <tr class="odd">
 <td style="text-align: left;">Bayes, horseshoe prior</td>
-<td style="text-align: right;">1104.3</td>
-<td style="text-align: right;">0.286</td>
+<td style="text-align: right;">1104.1</td>
+<td style="text-align: right;">0.285</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">Bayes, N(0, 2.5^2) prior</td>
-<td style="text-align: right;">2643.8</td>
-<td style="text-align: right;">0.367</td>
+<td style="text-align: right;">2628.9</td>
+<td style="text-align: right;">0.370</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">LASSO (CV)</td>
@@ -2497,7 +2504,7 @@ Table&nbsp;12.10: Compares the test-set predictions of the Bayesian logistic reg
 </figure>
 </div>
 </div>
-<p>The comparison is very different from what one sees with few predictors. <code>glm</code> predicts badly: its error rate of 0.401 is far above the 0.272 of the true probabilities, and its test deviance of 25472 is about 18 times the <span class="math inline">\(1386.3\)</span> of always predicting <span class="math inline">\(0.5\)</span>. Its fitted probabilities are almost all <span class="math inline">\(0\)</span> or <span class="math inline">\(1\)</span>, so every wrong prediction costs a huge <span class="math inline">\(-2\log \hat P(\tilde y_i)\)</span>. A Bayesian fit is not automatically better: with the vague normal prior the test deviance, 2644, is also worse than the baseline. The LASSO, with test deviance 1171 and error rate 0.310, beats the baseline but not the horseshoe; the next two subsections show why. The horseshoe prior, which encodes the belief that only a few predictors matter, reduces the test deviance to 1104 and the error rate to 0.286, against 1062 and 0.272 for the true probabilities. When the number of predictors is a large fraction of the number of cases, the prior is not a detail to be made as vague as possible but the part of the model that makes good prediction possible.</p>
+<p>The comparison is very different from what one sees with few predictors. <code>glm</code> predicts badly: its error rate of 0.401 is far above the 0.272 of the true probabilities, and its test deviance of 25472 is about 18 times the <span class="math inline">\(1386.3\)</span> of always predicting <span class="math inline">\(0.5\)</span>. Its fitted probabilities are almost all <span class="math inline">\(0\)</span> or <span class="math inline">\(1\)</span>, so every wrong prediction costs a huge <span class="math inline">\(-2\log \hat P(\tilde y_i)\)</span>. A Bayesian fit is not automatically better: with the vague normal prior the test deviance, 2629, is also worse than the baseline. The LASSO, with test deviance 1171 and error rate 0.310, beats the baseline but not the horseshoe; the next two subsections show why. The horseshoe prior, which encodes the belief that only a few predictors matter, reduces the test deviance to 1104 and the error rate to 0.285, against 1062 and 0.272 for the true probabilities. When the number of predictors is a large fraction of the number of cases, the prior is not a detail to be made as vague as possible but the part of the model that makes good prediction possible.</p>
 </section>
 <section id="what-glm-and-the-lasso-estimate" class="level3" data-number="12.5.7">
 <h3 data-number="12.5.7" class="anchored" data-anchor-id="what-glm-and-the-lasso-estimate"><span class="header-section-number">12.5.7</span> What <code>glm</code> and the LASSO estimate</h3>
@@ -2669,13 +2676,13 @@ Table&nbsp;12.12: Compares the LASSO estimates of the first ten coefficients wit
 <td style="text-align: left;">beta[2]</td>
 <td style="text-align: right;">-1</td>
 <td style="text-align: right;">-0.60</td>
-<td style="text-align: right;">-1.22</td>
+<td style="text-align: right;">-1.21</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">beta[3]</td>
 <td style="text-align: right;">0</td>
 <td style="text-align: right;">0.00</td>
-<td style="text-align: right;">-0.04</td>
+<td style="text-align: right;">-0.03</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">beta[4]</td>
