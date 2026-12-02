@@ -53,23 +53,23 @@ This course covers the fundamental concepts in computational methods used the ar
 ::: {.cell-output-display}
 
 ```{=html}
-<div id="linwyuwubq" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
-<style>#linwyuwubq table {
+<div id="athldnjtfy" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
+<style>#athldnjtfy table {
   font-family: system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-#linwyuwubq thead, #linwyuwubq tbody, #linwyuwubq tfoot, #linwyuwubq tr, #linwyuwubq td, #linwyuwubq th {
+#athldnjtfy thead, #athldnjtfy tbody, #athldnjtfy tfoot, #athldnjtfy tr, #athldnjtfy td, #athldnjtfy th {
   border-style: none;
 }
 
-#linwyuwubq p {
+#athldnjtfy p {
   margin: 0;
   padding: 0;
 }
 
-#linwyuwubq .gt_table {
+#athldnjtfy .gt_table {
   display: table;
   border-collapse: collapse;
   line-height: normal;
@@ -95,12 +95,12 @@ This course covers the fundamental concepts in computational methods used the ar
   border-left-color: #D3D3D3;
 }
 
-#linwyuwubq .gt_caption {
+#athldnjtfy .gt_caption {
   padding-top: 4px;
   padding-bottom: 4px;
 }
 
-#linwyuwubq .gt_title {
+#athldnjtfy .gt_title {
   color: #333333;
   font-size: 125%;
   font-weight: initial;
@@ -112,7 +112,7 @@ This course covers the fundamental concepts in computational methods used the ar
   border-bottom-width: 0;
 }
 
-#linwyuwubq .gt_subtitle {
+#athldnjtfy .gt_subtitle {
   color: #333333;
   font-size: 85%;
   font-weight: initial;
@@ -124,7 +124,7 @@ This course covers the fundamental concepts in computational methods used the ar
   border-top-width: 0;
 }
 
-#linwyuwubq .gt_heading {
+#athldnjtfy .gt_heading {
   background-color: #FFFFFF;
   text-align: center;
   border-bottom-color: #FFFFFF;
@@ -136,13 +136,13 @@ This course covers the fundamental concepts in computational methods used the ar
   border-right-color: #D3D3D3;
 }
 
-#linwyuwubq .gt_bottom_border {
+#athldnjtfy .gt_bottom_border {
   border-bottom-style: solid;
   border-bottom-width: 2px;
   border-bottom-color: #D3D3D3;
 }
 
-#linwyuwubq .gt_col_headings {
+#athldnjtfy .gt_col_headings {
   border-top-style: solid;
   border-top-width: 2px;
   border-top-color: #D3D3D3;
@@ -157,7 +157,7 @@ This course covers the fundamental concepts in computational methods used the ar
   border-right-color: #D3D3D3;
 }
 
-#linwyuwubq .gt_col_heading {
+#athldnjtfy .gt_col_heading {
   color: #333333;
   background-color: #F0F0F0;
   font-size: 100%;
@@ -177,7 +177,7 @@ This course covers the fundamental concepts in computational methods used the ar
   overflow-x: hidden;
 }
 
-#linwyuwubq .gt_column_spanner_outer {
+#athldnjtfy .gt_column_spanner_outer {
   color: #333333;
   background-color: #F0F0F0;
   font-size: 100%;
@@ -189,15 +189,15 @@ This course covers the fundamental concepts in computational methods used the ar
   padding-right: 4px;
 }
 
-#linwyuwubq .gt_column_spanner_outer:first-child {
+#athldnjtfy .gt_column_spanner_outer:first-child {
   padding-left: 0;
 }
 
-#linwyuwubq .gt_column_spanner_outer:last-child {
+#athldnjtfy .gt_column_spanner_outer:last-child {
   padding-right: 0;
 }
 
-#linwyuwubq .gt_column_spanner {
+#athldnjtfy .gt_column_spanner {
   border-bottom-style: solid;
   border-bottom-width: 2px;
   border-bottom-color: #D3D3D3;
@@ -209,11 +209,11 @@ This course covers the fundamental concepts in computational methods used the ar
   width: 100%;
 }
 
-#linwyuwubq .gt_spanner_row {
+#athldnjtfy .gt_spanner_row {
   border-bottom-style: hidden;
 }
 
-#linwyuwubq .gt_group_heading {
+#athldnjtfy .gt_group_heading {
   padding-top: 8px;
   padding-bottom: 8px;
   padding-left: 5px;
@@ -239,7 +239,7 @@ This course covers the fundamental concepts in computational methods used the ar
   text-align: left;
 }
 
-#linwyuwubq .gt_empty_group_heading {
+#athldnjtfy .gt_empty_group_heading {
   padding: 0.5px;
   color: #333333;
   background-color: #FFFFFF;
@@ -254,15 +254,15 @@ This course covers the fundamental concepts in computational methods used the ar
   vertical-align: middle;
 }
 
-#linwyuwubq .gt_from_md > :first-child {
+#athldnjtfy .gt_from_md > :first-child {
   margin-top: 0;
 }
 
-#linwyuwubq .gt_from_md > :last-child {
+#athldnjtfy .gt_from_md > :last-child {
   margin-bottom: 0;
 }
 
-#linwyuwubq .gt_row {
+#athldnjtfy .gt_row {
   padding-top: 8px;
   padding-bottom: 8px;
   padding-left: 5px;
@@ -281,7 +281,7 @@ This course covers the fundamental concepts in computational methods used the ar
   overflow-x: hidden;
 }
 
-#linwyuwubq .gt_stub {
+#athldnjtfy .gt_stub {
   color: #333333;
   background-color: #FFFFFF;
   font-size: 100%;
@@ -294,7 +294,7 @@ This course covers the fundamental concepts in computational methods used the ar
   padding-right: 5px;
 }
 
-#linwyuwubq .gt_stub_row_group {
+#athldnjtfy .gt_stub_row_group {
   color: #333333;
   background-color: #FFFFFF;
   font-size: 100%;
@@ -308,15 +308,15 @@ This course covers the fundamental concepts in computational methods used the ar
   vertical-align: top;
 }
 
-#linwyuwubq .gt_row_group_first td {
+#athldnjtfy .gt_row_group_first td {
   border-top-width: 2px;
 }
 
-#linwyuwubq .gt_row_group_first th {
+#athldnjtfy .gt_row_group_first th {
   border-top-width: 2px;
 }
 
-#linwyuwubq .gt_summary_row {
+#athldnjtfy .gt_summary_row {
   color: #333333;
   background-color: #FFFFFF;
   text-transform: inherit;
@@ -326,16 +326,16 @@ This course covers the fundamental concepts in computational methods used the ar
   padding-right: 5px;
 }
 
-#linwyuwubq .gt_first_summary_row {
+#athldnjtfy .gt_first_summary_row {
   border-top-style: solid;
   border-top-color: #D3D3D3;
 }
 
-#linwyuwubq .gt_first_summary_row.thick {
+#athldnjtfy .gt_first_summary_row.thick {
   border-top-width: 2px;
 }
 
-#linwyuwubq .gt_last_summary_row {
+#athldnjtfy .gt_last_summary_row {
   padding-top: 8px;
   padding-bottom: 8px;
   padding-left: 5px;
@@ -345,7 +345,7 @@ This course covers the fundamental concepts in computational methods used the ar
   border-bottom-color: #D3D3D3;
 }
 
-#linwyuwubq .gt_grand_summary_row {
+#athldnjtfy .gt_grand_summary_row {
   color: #333333;
   background-color: #FFFFFF;
   text-transform: inherit;
@@ -355,7 +355,7 @@ This course covers the fundamental concepts in computational methods used the ar
   padding-right: 5px;
 }
 
-#linwyuwubq .gt_first_grand_summary_row {
+#athldnjtfy .gt_first_grand_summary_row {
   padding-top: 8px;
   padding-bottom: 8px;
   padding-left: 5px;
@@ -365,7 +365,7 @@ This course covers the fundamental concepts in computational methods used the ar
   border-top-color: #D3D3D3;
 }
 
-#linwyuwubq .gt_last_grand_summary_row_top {
+#athldnjtfy .gt_last_grand_summary_row_top {
   padding-top: 8px;
   padding-bottom: 8px;
   padding-left: 5px;
@@ -375,11 +375,11 @@ This course covers the fundamental concepts in computational methods used the ar
   border-bottom-color: #D3D3D3;
 }
 
-#linwyuwubq .gt_striped {
+#athldnjtfy .gt_striped {
   background-color: rgba(128, 128, 128, 0.05);
 }
 
-#linwyuwubq .gt_table_body {
+#athldnjtfy .gt_table_body {
   border-top-style: solid;
   border-top-width: 2px;
   border-top-color: #D3D3D3;
@@ -388,7 +388,7 @@ This course covers the fundamental concepts in computational methods used the ar
   border-bottom-color: #D3D3D3;
 }
 
-#linwyuwubq .gt_footnotes {
+#athldnjtfy .gt_footnotes {
   color: #333333;
   background-color: #FFFFFF;
   border-bottom-style: none;
@@ -402,7 +402,7 @@ This course covers the fundamental concepts in computational methods used the ar
   border-right-color: #D3D3D3;
 }
 
-#linwyuwubq .gt_footnote {
+#athldnjtfy .gt_footnote {
   margin: 0px;
   font-size: 90%;
   padding-top: 4px;
@@ -411,7 +411,7 @@ This course covers the fundamental concepts in computational methods used the ar
   padding-right: 5px;
 }
 
-#linwyuwubq .gt_sourcenotes {
+#athldnjtfy .gt_sourcenotes {
   color: #333333;
   background-color: #FFFFFF;
   border-bottom-style: none;
@@ -425,7 +425,7 @@ This course covers the fundamental concepts in computational methods used the ar
   border-right-color: #D3D3D3;
 }
 
-#linwyuwubq .gt_sourcenote {
+#athldnjtfy .gt_sourcenote {
   font-size: 90%;
   padding-top: 4px;
   padding-bottom: 4px;
@@ -433,72 +433,72 @@ This course covers the fundamental concepts in computational methods used the ar
   padding-right: 5px;
 }
 
-#linwyuwubq .gt_left {
+#athldnjtfy .gt_left {
   text-align: left;
 }
 
-#linwyuwubq .gt_center {
+#athldnjtfy .gt_center {
   text-align: center;
 }
 
-#linwyuwubq .gt_right {
+#athldnjtfy .gt_right {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-#linwyuwubq .gt_font_normal {
+#athldnjtfy .gt_font_normal {
   font-weight: normal;
 }
 
-#linwyuwubq .gt_font_bold {
+#athldnjtfy .gt_font_bold {
   font-weight: bold;
 }
 
-#linwyuwubq .gt_font_italic {
+#athldnjtfy .gt_font_italic {
   font-style: italic;
 }
 
-#linwyuwubq .gt_super {
+#athldnjtfy .gt_super {
   font-size: 65%;
 }
 
-#linwyuwubq .gt_footnote_marks {
+#athldnjtfy .gt_footnote_marks {
   font-size: 75%;
   vertical-align: 0.4em;
   position: initial;
 }
 
-#linwyuwubq .gt_asterisk {
+#athldnjtfy .gt_asterisk {
   font-size: 100%;
   vertical-align: 0;
 }
 
-#linwyuwubq .gt_indent_1 {
+#athldnjtfy .gt_indent_1 {
   text-indent: 5px;
 }
 
-#linwyuwubq .gt_indent_2 {
+#athldnjtfy .gt_indent_2 {
   text-indent: 10px;
 }
 
-#linwyuwubq .gt_indent_3 {
+#athldnjtfy .gt_indent_3 {
   text-indent: 15px;
 }
 
-#linwyuwubq .gt_indent_4 {
+#athldnjtfy .gt_indent_4 {
   text-indent: 20px;
 }
 
-#linwyuwubq .gt_indent_5 {
+#athldnjtfy .gt_indent_5 {
   text-indent: 25px;
 }
 
-#linwyuwubq .katex-display {
+#athldnjtfy .katex-display {
   display: inline-flex !important;
   margin-bottom: 0.75em !important;
 }
 
-#linwyuwubq div.Reactable > div.rt-table > div.rt-thead > div.rt-tr.rt-tr-group-header > div.rt-th-group:after {
+#athldnjtfy div.Reactable > div.rt-table > div.rt-thead > div.rt-tr.rt-tr-group-header > div.rt-th-group:after {
   height: 0px !important;
 }
 </style>
@@ -597,23 +597,23 @@ After completing this course, students are expected to grasp the following knowl
 ::: {.cell-output-display}
 
 ```{=html}
-<div id="demgpsjpwy" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
-<style>#demgpsjpwy table {
+<div id="wnsqaquglj" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
+<style>#wnsqaquglj table {
   font-family: system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-#demgpsjpwy thead, #demgpsjpwy tbody, #demgpsjpwy tfoot, #demgpsjpwy tr, #demgpsjpwy td, #demgpsjpwy th {
+#wnsqaquglj thead, #wnsqaquglj tbody, #wnsqaquglj tfoot, #wnsqaquglj tr, #wnsqaquglj td, #wnsqaquglj th {
   border-style: none;
 }
 
-#demgpsjpwy p {
+#wnsqaquglj p {
   margin: 0;
   padding: 0;
 }
 
-#demgpsjpwy .gt_table {
+#wnsqaquglj .gt_table {
   display: table;
   border-collapse: collapse;
   line-height: normal;
@@ -639,12 +639,12 @@ After completing this course, students are expected to grasp the following knowl
   border-left-color: #D3D3D3;
 }
 
-#demgpsjpwy .gt_caption {
+#wnsqaquglj .gt_caption {
   padding-top: 4px;
   padding-bottom: 4px;
 }
 
-#demgpsjpwy .gt_title {
+#wnsqaquglj .gt_title {
   color: #333333;
   font-size: 125%;
   font-weight: initial;
@@ -656,7 +656,7 @@ After completing this course, students are expected to grasp the following knowl
   border-bottom-width: 0;
 }
 
-#demgpsjpwy .gt_subtitle {
+#wnsqaquglj .gt_subtitle {
   color: #333333;
   font-size: 85%;
   font-weight: initial;
@@ -668,7 +668,7 @@ After completing this course, students are expected to grasp the following knowl
   border-top-width: 0;
 }
 
-#demgpsjpwy .gt_heading {
+#wnsqaquglj .gt_heading {
   background-color: #FFFFFF;
   text-align: center;
   border-bottom-color: #FFFFFF;
@@ -680,13 +680,13 @@ After completing this course, students are expected to grasp the following knowl
   border-right-color: #D3D3D3;
 }
 
-#demgpsjpwy .gt_bottom_border {
+#wnsqaquglj .gt_bottom_border {
   border-bottom-style: solid;
   border-bottom-width: 2px;
   border-bottom-color: #D3D3D3;
 }
 
-#demgpsjpwy .gt_col_headings {
+#wnsqaquglj .gt_col_headings {
   border-top-style: solid;
   border-top-width: 2px;
   border-top-color: #D3D3D3;
@@ -701,7 +701,7 @@ After completing this course, students are expected to grasp the following knowl
   border-right-color: #D3D3D3;
 }
 
-#demgpsjpwy .gt_col_heading {
+#wnsqaquglj .gt_col_heading {
   color: #333333;
   background-color: #E0E0E0;
   font-size: 100%;
@@ -721,7 +721,7 @@ After completing this course, students are expected to grasp the following knowl
   overflow-x: hidden;
 }
 
-#demgpsjpwy .gt_column_spanner_outer {
+#wnsqaquglj .gt_column_spanner_outer {
   color: #333333;
   background-color: #E0E0E0;
   font-size: 100%;
@@ -733,15 +733,15 @@ After completing this course, students are expected to grasp the following knowl
   padding-right: 4px;
 }
 
-#demgpsjpwy .gt_column_spanner_outer:first-child {
+#wnsqaquglj .gt_column_spanner_outer:first-child {
   padding-left: 0;
 }
 
-#demgpsjpwy .gt_column_spanner_outer:last-child {
+#wnsqaquglj .gt_column_spanner_outer:last-child {
   padding-right: 0;
 }
 
-#demgpsjpwy .gt_column_spanner {
+#wnsqaquglj .gt_column_spanner {
   border-bottom-style: solid;
   border-bottom-width: 2px;
   border-bottom-color: #D3D3D3;
@@ -753,11 +753,11 @@ After completing this course, students are expected to grasp the following knowl
   width: 100%;
 }
 
-#demgpsjpwy .gt_spanner_row {
+#wnsqaquglj .gt_spanner_row {
   border-bottom-style: hidden;
 }
 
-#demgpsjpwy .gt_group_heading {
+#wnsqaquglj .gt_group_heading {
   padding-top: 8px;
   padding-bottom: 8px;
   padding-left: 5px;
@@ -783,7 +783,7 @@ After completing this course, students are expected to grasp the following knowl
   text-align: left;
 }
 
-#demgpsjpwy .gt_empty_group_heading {
+#wnsqaquglj .gt_empty_group_heading {
   padding: 0.5px;
   color: #333333;
   background-color: #FFFFFF;
@@ -798,15 +798,15 @@ After completing this course, students are expected to grasp the following knowl
   vertical-align: middle;
 }
 
-#demgpsjpwy .gt_from_md > :first-child {
+#wnsqaquglj .gt_from_md > :first-child {
   margin-top: 0;
 }
 
-#demgpsjpwy .gt_from_md > :last-child {
+#wnsqaquglj .gt_from_md > :last-child {
   margin-bottom: 0;
 }
 
-#demgpsjpwy .gt_row {
+#wnsqaquglj .gt_row {
   padding-top: 5px;
   padding-bottom: 5px;
   padding-left: 5px;
@@ -825,7 +825,7 @@ After completing this course, students are expected to grasp the following knowl
   overflow-x: hidden;
 }
 
-#demgpsjpwy .gt_stub {
+#wnsqaquglj .gt_stub {
   color: #333333;
   background-color: #FFFFFF;
   font-size: 100%;
@@ -838,7 +838,7 @@ After completing this course, students are expected to grasp the following knowl
   padding-right: 5px;
 }
 
-#demgpsjpwy .gt_stub_row_group {
+#wnsqaquglj .gt_stub_row_group {
   color: #333333;
   background-color: #FFFFFF;
   font-size: 100%;
@@ -852,15 +852,15 @@ After completing this course, students are expected to grasp the following knowl
   vertical-align: top;
 }
 
-#demgpsjpwy .gt_row_group_first td {
+#wnsqaquglj .gt_row_group_first td {
   border-top-width: 2px;
 }
 
-#demgpsjpwy .gt_row_group_first th {
+#wnsqaquglj .gt_row_group_first th {
   border-top-width: 2px;
 }
 
-#demgpsjpwy .gt_summary_row {
+#wnsqaquglj .gt_summary_row {
   color: #333333;
   background-color: #FFFFFF;
   text-transform: inherit;
@@ -870,16 +870,16 @@ After completing this course, students are expected to grasp the following knowl
   padding-right: 5px;
 }
 
-#demgpsjpwy .gt_first_summary_row {
+#wnsqaquglj .gt_first_summary_row {
   border-top-style: solid;
   border-top-color: #D3D3D3;
 }
 
-#demgpsjpwy .gt_first_summary_row.thick {
+#wnsqaquglj .gt_first_summary_row.thick {
   border-top-width: 2px;
 }
 
-#demgpsjpwy .gt_last_summary_row {
+#wnsqaquglj .gt_last_summary_row {
   padding-top: 8px;
   padding-bottom: 8px;
   padding-left: 5px;
@@ -889,7 +889,7 @@ After completing this course, students are expected to grasp the following knowl
   border-bottom-color: #D3D3D3;
 }
 
-#demgpsjpwy .gt_grand_summary_row {
+#wnsqaquglj .gt_grand_summary_row {
   color: #333333;
   background-color: #FFFFFF;
   text-transform: inherit;
@@ -899,7 +899,7 @@ After completing this course, students are expected to grasp the following knowl
   padding-right: 5px;
 }
 
-#demgpsjpwy .gt_first_grand_summary_row {
+#wnsqaquglj .gt_first_grand_summary_row {
   padding-top: 8px;
   padding-bottom: 8px;
   padding-left: 5px;
@@ -909,7 +909,7 @@ After completing this course, students are expected to grasp the following knowl
   border-top-color: #D3D3D3;
 }
 
-#demgpsjpwy .gt_last_grand_summary_row_top {
+#wnsqaquglj .gt_last_grand_summary_row_top {
   padding-top: 8px;
   padding-bottom: 8px;
   padding-left: 5px;
@@ -919,11 +919,11 @@ After completing this course, students are expected to grasp the following knowl
   border-bottom-color: #D3D3D3;
 }
 
-#demgpsjpwy .gt_striped {
+#wnsqaquglj .gt_striped {
   background-color: #F5F5F5;
 }
 
-#demgpsjpwy .gt_table_body {
+#wnsqaquglj .gt_table_body {
   border-top-style: solid;
   border-top-width: 2px;
   border-top-color: #D3D3D3;
@@ -932,7 +932,7 @@ After completing this course, students are expected to grasp the following knowl
   border-bottom-color: #D3D3D3;
 }
 
-#demgpsjpwy .gt_footnotes {
+#wnsqaquglj .gt_footnotes {
   color: #333333;
   background-color: #FFFFFF;
   border-bottom-style: none;
@@ -946,7 +946,7 @@ After completing this course, students are expected to grasp the following knowl
   border-right-color: #D3D3D3;
 }
 
-#demgpsjpwy .gt_footnote {
+#wnsqaquglj .gt_footnote {
   margin: 0px;
   font-size: 90%;
   padding-top: 4px;
@@ -955,7 +955,7 @@ After completing this course, students are expected to grasp the following knowl
   padding-right: 5px;
 }
 
-#demgpsjpwy .gt_sourcenotes {
+#wnsqaquglj .gt_sourcenotes {
   color: #333333;
   background-color: #FFFFFF;
   border-bottom-style: none;
@@ -969,7 +969,7 @@ After completing this course, students are expected to grasp the following knowl
   border-right-color: #D3D3D3;
 }
 
-#demgpsjpwy .gt_sourcenote {
+#wnsqaquglj .gt_sourcenote {
   font-size: 90%;
   padding-top: 4px;
   padding-bottom: 4px;
@@ -977,72 +977,72 @@ After completing this course, students are expected to grasp the following knowl
   padding-right: 5px;
 }
 
-#demgpsjpwy .gt_left {
+#wnsqaquglj .gt_left {
   text-align: left;
 }
 
-#demgpsjpwy .gt_center {
+#wnsqaquglj .gt_center {
   text-align: center;
 }
 
-#demgpsjpwy .gt_right {
+#wnsqaquglj .gt_right {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-#demgpsjpwy .gt_font_normal {
+#wnsqaquglj .gt_font_normal {
   font-weight: normal;
 }
 
-#demgpsjpwy .gt_font_bold {
+#wnsqaquglj .gt_font_bold {
   font-weight: bold;
 }
 
-#demgpsjpwy .gt_font_italic {
+#wnsqaquglj .gt_font_italic {
   font-style: italic;
 }
 
-#demgpsjpwy .gt_super {
+#wnsqaquglj .gt_super {
   font-size: 65%;
 }
 
-#demgpsjpwy .gt_footnote_marks {
+#wnsqaquglj .gt_footnote_marks {
   font-size: 75%;
   vertical-align: 0.4em;
   position: initial;
 }
 
-#demgpsjpwy .gt_asterisk {
+#wnsqaquglj .gt_asterisk {
   font-size: 100%;
   vertical-align: 0;
 }
 
-#demgpsjpwy .gt_indent_1 {
+#wnsqaquglj .gt_indent_1 {
   text-indent: 5px;
 }
 
-#demgpsjpwy .gt_indent_2 {
+#wnsqaquglj .gt_indent_2 {
   text-indent: 10px;
 }
 
-#demgpsjpwy .gt_indent_3 {
+#wnsqaquglj .gt_indent_3 {
   text-indent: 15px;
 }
 
-#demgpsjpwy .gt_indent_4 {
+#wnsqaquglj .gt_indent_4 {
   text-indent: 20px;
 }
 
-#demgpsjpwy .gt_indent_5 {
+#wnsqaquglj .gt_indent_5 {
   text-indent: 25px;
 }
 
-#demgpsjpwy .katex-display {
+#wnsqaquglj .katex-display {
   display: inline-flex !important;
   margin-bottom: 0.75em !important;
 }
 
-#demgpsjpwy div.Reactable > div.rt-table > div.rt-thead > div.rt-tr.rt-tr-group-header > div.rt-th-group:after {
+#wnsqaquglj div.Reactable > div.rt-table > div.rt-thead > div.rt-tr.rt-tr-group-header > div.rt-th-group:after {
   height: 0px !important;
 }
 </style>
