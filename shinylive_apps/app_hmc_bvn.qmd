@@ -1,0 +1,467 @@
+---
+engine: markdown
+title: "Hamiltonian Monte Carlo for a Correlated Bivariate Normal"
+pagetitle: "hmc-bvn-shinylive"
+---
+
+```{shinylive-r}
+#| standalone: true
+#| viewerHeight: 720
+library(shiny)
+
+### renderPlot replacement: Safari 27 (WebKit) cannot hold the call stack of
+### shiny::renderPlot in webR ("Maximum call stack size exceeded"), so draw with
+### renderImage instead, which nests about 45 fewer R calls
+renderPlot <- function(expr, width = "auto", height = "auto", res = 72, ...,
+                       env = parent.frame(), quoted = FALSE) {
+    func <- shiny::exprToFunction(expr, env, quoted)
+    shiny::renderImage({
+        info <- shiny::getCurrentOutputInfo()
+        w  <- if (is.numeric(width))  width  else info$width()
+        h  <- if (is.numeric(height)) height else info$height()
+        shiny::req(w > 0, h > 0)
+        pr <- shiny::getDefaultReactiveDomain()$clientData$pixelratio
+        if (is.null(pr)) pr <- 1
+        f   <- tempfile(fileext = ".png")
+        dev <- shiny:::startPNG(f, w * pr, h * pr, res = res * pr)
+        on.exit(grDevices::dev.off(dev), add = TRUE)
+        grDevices::dev.control(displaylist = "enable")
+        v <- withVisible(func())
+        if (v$visible) print(v$value)
+        list(src = f, contentType = "image/png", width = w, height = h,
+             coordmap = shiny:::getCoordmap(v$value, w * pr, h * pr, res * pr))
+    }, deleteFile = TRUE)
+}
+
+theta_start <- c(-2, -2)                       # starting value of the chain
+
+## target: theta ~ N(0, Sigma);  momentum: p ~ N(0, M), M = R diag(l1, l2) R'
+setup <- function(rho, l1, l2, alpha_deg) {
+    a <- alpha_deg * pi / 180
+    R <- matrix(c(cos(a), sin(a), -sin(a), cos(a)), 2)
+    Sigma <- matrix(c(1, rho, rho, 1), 2)
+    list(Sigma = Sigma, Sinv = solve(Sigma), R = R, l = c(l1, l2),
+         M = R %*% diag(c(l1, l2)) %*% t(R), Minv = R %*% diag(1 / c(l1, l2)) %*% t(R))
+}
+
+## L leapfrog steps; returns theta, p and the energies at steps 0, ..., L
+leapfrog <- function(s, theta, p, eps, L) {
+    th <- mom <- matrix(NA_real_, L + 1, 2)
+    th[1, ] <- theta; mom[1, ] <- p
+    for (l in seq_len(L)) {
+        p <- p - eps / 2 * drop(s$Sinv %*% theta)
+        theta <- theta + eps * drop(s$Minv %*% p)
+        p <- p - eps / 2 * drop(s$Sinv %*% theta)
+        th[l + 1, ] <- theta; mom[l + 1, ] <- p
+    }
+    U <- 0.5 * rowSums((th %*% s$Sinv) * th)
+    K <- 0.5 * rowSums((mom %*% s$Minv) * mom)
+    list(theta = th, p = mom, U = U, K = K, H = U + K)
+}
+
+## one HMC proposal from theta, with momentum built from the N(0, I) draw z
+propose <- function(s, theta, z, u, eps, L) {
+    p <- drop(s$R %*% (sqrt(s$l) * z))
+    tr <- leapfrog(s, theta, p, eps, L)
+    dH <- tr$H[L + 1] - tr$H[1]
+    tr$dH <- dH
+    tr$prob <- if (is.finite(dH)) min(1, exp(-dH)) else 0
+    tr$accept <- u < tr$prob
+    tr
+}
+
+## contour ellipses of N(0, V) at 1, 2 and 3 "standard deviations"
+ellipses <- function(V, col) {
+    t <- seq(0, 2 * pi, length.out = 200)
+    C <- t(chol(V)) %*% rbind(cos(t), sin(t))
+    for (r in 1:3) lines(r * C[1, ], r * C[2, ], col = col)
+}
+
+ui <- fluidPage(
+    tags$style(HTML(".well{padding:8px 12px;margin-bottom:6px} .form-group{margin-bottom:4px}
+                     .btn{margin:2px 2px 2px 0} #info{font-size:13px;margin:0;padding:6px}")),
+    wellPanel(
+        fluidRow(
+            column(2, sliderInput("rho", HTML("target correlation &rho;"), -0.95, 0.95, 0.95, step = 0.05)),
+            column(2, sliderInput("eps", HTML("step size &epsilon;"), 0.01, 2, 0.2, step = 0.01)),
+            column(2, sliderInput("L", "leapfrog steps L", 1, 100, 20, step = 1)),
+            column(2, sliderInput("l1", HTML("M eigenvalue &lambda;<sub>1</sub>"), 0.1, 20, 1, step = 0.01)),
+            column(2, sliderInput("l2", HTML("M eigenvalue &lambda;<sub>2</sub>"), 0.1, 20, 1, step = 0.01)),
+            column(2, sliderInput("alpha", HTML("M rotation &alpha; (degrees)"), 0, 180, 0, step = 1))
+        ),
+        fluidRow(column(12,
+            actionButton("nxt", "Next trajectory", class = "btn-primary"),
+            actionButton("run", "Run 100 iterations"),
+            actionButton("newp", "New momentum p"),
+            actionButton("reset", "Reset chain"),
+            tags$span(style = "display:inline-block;width:24px"),
+            actionButton("m_id", "Set M = I"),
+            actionButton("m_opt", HTML("Set M = &Sigma;<sup>-1</sup>"))
+        ))
+    ),
+    fluidRow(
+        column(4, plotOutput("theta_plot", height = "400px")),
+        column(4, plotOutput("p_plot", height = "400px")),
+        column(4, plotOutput("energy_plot", height = "400px"))
+    ),
+    verbatimTextOutput("info")
+)
+
+server <- function(input, output, session) {
+    rv <- reactiveValues(theta = theta_start, z = c(1.0, -0.6), u = 0.5,
+                         chain = matrix(numeric(0), 0, 2), n = 0, acc = 0)
+
+    s <- reactive(setup(input$rho, input$l1, input$l2, input$alpha))
+    traj <- reactive(propose(s(), rv$theta, rv$z, rv$u, input$eps, input$L))
+
+    clear_chain <- function() { rv$chain <- matrix(numeric(0), 0, 2); rv$n <- 0; rv$acc <- 0 }
+    ## draws made with different settings are not mixed together
+    observeEvent(list(input$rho, input$eps, input$L, input$l1, input$l2, input$alpha),
+                 clear_chain(), ignoreInit = TRUE)
+
+    new_draws <- function() { rv$z <- rnorm(2); rv$u <- runif(1) }
+
+    observeEvent(input$nxt, {
+        tr <- traj()
+        if (tr$accept) rv$theta <- tr$theta[input$L + 1, ]
+        rv$chain <- rbind(rv$chain, rv$theta)
+        rv$n <- rv$n + 1; rv$acc <- rv$acc + tr$accept
+        new_draws()
+    })
+    observeEvent(input$run, {
+        st <- s(); theta <- rv$theta; z <- rv$z; u <- rv$u; acc <- 0
+        out <- matrix(NA_real_, 100, 2)
+        for (i in 1:100) {
+            tr <- propose(st, theta, z, u, input$eps, input$L)
+            if (tr$accept) { theta <- tr$theta[input$L + 1, ]; acc <- acc + 1 }
+            out[i, ] <- theta
+            z <- rnorm(2); u <- runif(1)
+        }
+        rv$theta <- theta; rv$z <- z; rv$u <- u
+        rv$chain <- rbind(rv$chain, out); rv$n <- rv$n + 100; rv$acc <- rv$acc + acc
+    })
+    observeEvent(input$newp, new_draws())
+    observeEvent(input$reset, { rv$theta <- theta_start; clear_chain(); new_draws() })
+    observeEvent(input$m_id, {
+        updateSliderInput(session, "l1", value = 1)
+        updateSliderInput(session, "l2", value = 1)
+        updateSliderInput(session, "alpha", value = 0)
+    })
+    ## Sigma has eigenvalues 1 + rho (direction 45 degrees) and 1 - rho (135 degrees)
+    observeEvent(input$m_opt, {
+        updateSliderInput(session, "alpha", value = 45)
+        updateSliderInput(session, "l1", value = round(1 / (1 + input$rho), 2))
+        updateSliderInput(session, "l2", value = round(1 / (1 - input$rho), 2))
+    })
+
+    output$theta_plot <- renderPlot({
+        st <- s(); tr <- traj(); L <- nrow(tr$theta) - 1
+        par(mar = c(4, 4, 2.5, 1), pty = "s")
+        plot(NA, xlim = c(-3.5, 3.5), ylim = c(-3.5, 3.5), xlab = expression(theta[1]),
+             ylab = expression(theta[2]), main = expression("Position " * theta * ": target and trajectory"))
+        ellipses(st$Sigma, "gray65")
+        if (nrow(rv$chain)) points(rv$chain, pch = 19, cex = 0.5, col = adjustcolor("black", 0.35))
+        lines(tr$theta, col = "steelblue", lwd = 1.5)
+        points(tr$theta, pch = 19, cex = 0.6, col = "steelblue")
+        points(tr$theta[L + 1, 1], tr$theta[L + 1, 2], pch = 23, cex = 2,
+               bg = if (tr$accept) "forestgreen" else "darkorange")
+        points(tr$theta[1, 1], tr$theta[1, 2], pch = 21, cex = 1.8, bg = "firebrick")
+        legend("topleft", c("start", "proposal: accepted", "proposal: rejected", "chain draws"),
+               pch = c(21, 23, 23, 19), pt.bg = c("firebrick", "forestgreen", "darkorange", NA),
+               col = c("black", "black", "black", "gray50"), bty = "n", cex = 0.9)
+    })
+
+    output$p_plot <- renderPlot({
+        st <- s(); tr <- traj(); L <- nrow(tr$p) - 1
+        big <- max(abs(tr$p[is.finite(tr$p)]))
+        lim <- max(3.2 * sqrt(max(diag(st$M))), min(1.1 * big, 15 * sqrt(max(st$l))))
+        par(mar = c(4, 4, 2.5, 1), pty = "s")
+        plot(NA, xlim = c(-lim, lim), ylim = c(-lim, lim), xlab = expression(p[1]),
+             ylab = expression(p[2]), main = "Momentum p: N(0, M) and trajectory")
+        ellipses(st$M, "gray65")
+        lines(tr$p, col = "darkorange3", lwd = 1.5)
+        points(tr$p, pch = 19, cex = 0.6, col = "darkorange3")
+        points(tr$p[L + 1, 1], tr$p[L + 1, 2], pch = 23, cex = 2, bg = "white")
+        points(tr$p[1, 1], tr$p[1, 2], pch = 21, cex = 1.8, bg = "firebrick")
+    })
+
+    output$energy_plot <- renderPlot({
+        tr <- traj(); l <- seq_along(tr$H) - 1
+        E <- cbind(tr$H, tr$U, tr$K); E[!is.finite(E)] <- NA
+        layout(matrix(1:2), heights = c(1.7, 1))
+        par(mar = c(1.5, 4, 2.5, 1))
+        matplot(l, E, type = "l", lty = 1, lwd = c(3, 2, 2), col = c("black", "steelblue", "darkorange3"),
+                ylim = c(0, 1.35 * max(E, na.rm = TRUE)), xlab = "", ylab = "energy",
+                main = "Energies along the trajectory")
+        legend("top", c("H = U + K", "potential U", "kinetic K"), horiz = TRUE, bty = "n",
+               lwd = c(3, 2, 2), col = c("black", "steelblue", "darkorange3"), cex = 0.95)
+        par(mar = c(4, 4, 0.5, 1))
+        d <- E[, 1] - E[1, 1]
+        plot(l, d, type = "l", lwd = 2, ylim = range(c(d, -0.1, 0.1), na.rm = TRUE),
+             xlab = "leapfrog step", ylab = "H - H(start)")
+        abline(h = 0, lty = 2, col = "gray50")
+    })
+
+    output$info <- renderText({
+        st <- s(); tr <- traj()
+        ev <- Re(eigen(st$Minv %*% st$Sinv, only.values = TRUE)$values)   # squared frequencies
+        eps_max <- 2 / sqrt(max(ev))
+        sprintf(paste0(
+            "This trajectory: H(end) - H(start) = %s,  acceptance probability = %.3f  ->  %s\n",
+            "Chain with these settings: %d iterations, acceptance rate %s\n",
+            "Leapfrog is stable only if epsilon < %.3f%s;  condition number after preconditioning by M = %.1f;  ",
+            "trajectory length epsilon x L = %.2f"),
+            if (is.finite(tr$dH)) formatC(tr$dH, digits = 3, format = "g") else "overflow",
+            tr$prob, if (tr$accept) "accept" else "reject",
+            as.integer(rv$n), if (rv$n) sprintf("%.2f", rv$acc / rv$n) else "-",
+            eps_max, if (input$eps >= eps_max) "  (UNSTABLE now)" else "",
+            max(ev) / min(ev), input$eps * input$L)
+    })
+}
+
+shinyApp(ui, server)
+```
+
+## About the app
+
+Shows one Hamiltonian Monte Carlo trajectory at a time for a correlated bivariate normal target, in both position and momentum space, so that you can see what the step size $\epsilon$, the number of leapfrog steps $L$ and the mass matrix $M$ do.
+
+**The model.** The target is $\theta\sim N_2(0,\Sigma)$ with unit variances and correlation $\rho$, so $U(\theta)=\tfrac12\theta^\top\Sigma^{-1}\theta$. The momentum is $p\sim N_2(0,M)$ with kinetic energy $K(p)=\tfrac12p^\top M^{-1}p$, and $H=U+K$. The mass matrix is $M=R_\alpha\,\text{diag}(\lambda_1,\lambda_2)\,R_\alpha^\top$, where $R_\alpha$ rotates by the angle $\alpha$: $\lambda_1$ is the eigenvalue in the direction $\alpha$ and $\lambda_2$ the one perpendicular to it. One iteration draws $p$, runs $L$ leapfrog steps of size $\epsilon$, and accepts the end point with probability $\min\{1,e^{H_\text{start}-H_\text{end}}\}$.
+
+**The panels.**
+
+* *Left:* position space, with contours of the target, the current trajectory from the red start to the diamond (green if the proposal will be accepted, orange if rejected), and the draws of the chain so far.
+* *Middle:* momentum space, with contours of $N_2(0,M)$ and the momentum along the same trajectory.
+* *Right:* $H$, $U$ and $K$ at each leapfrog step, and below them the energy error $H-H_\text{start}$.
+* *Text:* the acceptance probability of this trajectory, the acceptance rate of the chain, the largest stable step size, and the condition number that remains after preconditioning by $M$.
+
+**Controls.** Changing $\epsilon$, $L$ or $M$ redraws the trajectory **from the same starting position with the same random numbers**, so the effect of the setting can be compared directly. *Next trajectory* applies the accept/reject decision and moves on; *Run 100 iterations* adds 100 draws; *New momentum p* redraws the momentum at the same position; *Reset chain* returns to $\theta=(-2,-2)$. Changing a slider clears the stored draws. *Set M = I* and *Set M = $\Sigma^{-1}$* fill in the $M$ sliders.
+
+**What to try** (with the default $\rho=0.95$).
+
+1. **Step size.** With $M=I$ the leapfrog is stable only if $\epsilon<2\sqrt{1-\rho}\approx0.447$. Move $\epsilon$ from 0.2 to 0.43: the energy error grows and the acceptance rate drops to about a half. At 0.46 the energy explodes and almost every proposal is rejected.
+2. **Number of steps.** With $\epsilon=0.2$, set $L=1$: each proposal is a short, random-walk-like move and successive draws are highly correlated. Around $L=10$ successive draws are nearly uncorrelated. With larger $L$ the trajectory turns back and retraces ground it has covered, which costs gradient evaluations without going further.
+3. **Mass matrix.** Press *Set M = $\Sigma^{-1}$*. The stability limit rises to about 2, the condition number falls to 1, and the energy error nearly vanishes. Now $\epsilon=1$ with $L=2$ is enough, 2 gradient steps instead of 10.
+4. **A badly chosen mass matrix.** Keep $\lambda_1$ and $\lambda_2$ from step 3 but change $\alpha$ from 45 to 135 degrees. This is worse than $M=I$: the stability limit drops to about 0.32 and the condition number rises above 1000.
+
+:::: {.callout-note collapse="true" title="R source for this app"}
+
+````r
+library(shiny)
+
+### renderPlot replacement: Safari 27 (WebKit) cannot hold the call stack of
+### shiny::renderPlot in webR ("Maximum call stack size exceeded"), so draw with
+### renderImage instead, which nests about 45 fewer R calls
+renderPlot <- function(expr, width = "auto", height = "auto", res = 72, ...,
+                       env = parent.frame(), quoted = FALSE) {
+    func <- shiny::exprToFunction(expr, env, quoted)
+    shiny::renderImage({
+        info <- shiny::getCurrentOutputInfo()
+        w  <- if (is.numeric(width))  width  else info$width()
+        h  <- if (is.numeric(height)) height else info$height()
+        shiny::req(w > 0, h > 0)
+        pr <- shiny::getDefaultReactiveDomain()$clientData$pixelratio
+        if (is.null(pr)) pr <- 1
+        f   <- tempfile(fileext = ".png")
+        dev <- shiny:::startPNG(f, w * pr, h * pr, res = res * pr)
+        on.exit(grDevices::dev.off(dev), add = TRUE)
+        grDevices::dev.control(displaylist = "enable")
+        v <- withVisible(func())
+        if (v$visible) print(v$value)
+        list(src = f, contentType = "image/png", width = w, height = h,
+             coordmap = shiny:::getCoordmap(v$value, w * pr, h * pr, res * pr))
+    }, deleteFile = TRUE)
+}
+
+theta_start <- c(-2, -2)                       # starting value of the chain
+
+## target: theta ~ N(0, Sigma);  momentum: p ~ N(0, M), M = R diag(l1, l2) R'
+setup <- function(rho, l1, l2, alpha_deg) {
+    a <- alpha_deg * pi / 180
+    R <- matrix(c(cos(a), sin(a), -sin(a), cos(a)), 2)
+    Sigma <- matrix(c(1, rho, rho, 1), 2)
+    list(Sigma = Sigma, Sinv = solve(Sigma), R = R, l = c(l1, l2),
+         M = R %*% diag(c(l1, l2)) %*% t(R), Minv = R %*% diag(1 / c(l1, l2)) %*% t(R))
+}
+
+## L leapfrog steps; returns theta, p and the energies at steps 0, ..., L
+leapfrog <- function(s, theta, p, eps, L) {
+    th <- mom <- matrix(NA_real_, L + 1, 2)
+    th[1, ] <- theta; mom[1, ] <- p
+    for (l in seq_len(L)) {
+        p <- p - eps / 2 * drop(s$Sinv %*% theta)
+        theta <- theta + eps * drop(s$Minv %*% p)
+        p <- p - eps / 2 * drop(s$Sinv %*% theta)
+        th[l + 1, ] <- theta; mom[l + 1, ] <- p
+    }
+    U <- 0.5 * rowSums((th %*% s$Sinv) * th)
+    K <- 0.5 * rowSums((mom %*% s$Minv) * mom)
+    list(theta = th, p = mom, U = U, K = K, H = U + K)
+}
+
+## one HMC proposal from theta, with momentum built from the N(0, I) draw z
+propose <- function(s, theta, z, u, eps, L) {
+    p <- drop(s$R %*% (sqrt(s$l) * z))
+    tr <- leapfrog(s, theta, p, eps, L)
+    dH <- tr$H[L + 1] - tr$H[1]
+    tr$dH <- dH
+    tr$prob <- if (is.finite(dH)) min(1, exp(-dH)) else 0
+    tr$accept <- u < tr$prob
+    tr
+}
+
+## contour ellipses of N(0, V) at 1, 2 and 3 "standard deviations"
+ellipses <- function(V, col) {
+    t <- seq(0, 2 * pi, length.out = 200)
+    C <- t(chol(V)) %*% rbind(cos(t), sin(t))
+    for (r in 1:3) lines(r * C[1, ], r * C[2, ], col = col)
+}
+
+ui <- fluidPage(
+    tags$style(HTML(".well{padding:8px 12px;margin-bottom:6px} .form-group{margin-bottom:4px}
+                     .btn{margin:2px 2px 2px 0} #info{font-size:13px;margin:0;padding:6px}")),
+    wellPanel(
+        fluidRow(
+            column(2, sliderInput("rho", HTML("target correlation &rho;"), -0.95, 0.95, 0.95, step = 0.05)),
+            column(2, sliderInput("eps", HTML("step size &epsilon;"), 0.01, 2, 0.2, step = 0.01)),
+            column(2, sliderInput("L", "leapfrog steps L", 1, 100, 20, step = 1)),
+            column(2, sliderInput("l1", HTML("M eigenvalue &lambda;<sub>1</sub>"), 0.1, 20, 1, step = 0.01)),
+            column(2, sliderInput("l2", HTML("M eigenvalue &lambda;<sub>2</sub>"), 0.1, 20, 1, step = 0.01)),
+            column(2, sliderInput("alpha", HTML("M rotation &alpha; (degrees)"), 0, 180, 0, step = 1))
+        ),
+        fluidRow(column(12,
+            actionButton("nxt", "Next trajectory", class = "btn-primary"),
+            actionButton("run", "Run 100 iterations"),
+            actionButton("newp", "New momentum p"),
+            actionButton("reset", "Reset chain"),
+            tags$span(style = "display:inline-block;width:24px"),
+            actionButton("m_id", "Set M = I"),
+            actionButton("m_opt", HTML("Set M = &Sigma;<sup>-1</sup>"))
+        ))
+    ),
+    fluidRow(
+        column(4, plotOutput("theta_plot", height = "400px")),
+        column(4, plotOutput("p_plot", height = "400px")),
+        column(4, plotOutput("energy_plot", height = "400px"))
+    ),
+    verbatimTextOutput("info")
+)
+
+server <- function(input, output, session) {
+    rv <- reactiveValues(theta = theta_start, z = c(1.0, -0.6), u = 0.5,
+                         chain = matrix(numeric(0), 0, 2), n = 0, acc = 0)
+
+    s <- reactive(setup(input$rho, input$l1, input$l2, input$alpha))
+    traj <- reactive(propose(s(), rv$theta, rv$z, rv$u, input$eps, input$L))
+
+    clear_chain <- function() { rv$chain <- matrix(numeric(0), 0, 2); rv$n <- 0; rv$acc <- 0 }
+    ## draws made with different settings are not mixed together
+    observeEvent(list(input$rho, input$eps, input$L, input$l1, input$l2, input$alpha),
+                 clear_chain(), ignoreInit = TRUE)
+
+    new_draws <- function() { rv$z <- rnorm(2); rv$u <- runif(1) }
+
+    observeEvent(input$nxt, {
+        tr <- traj()
+        if (tr$accept) rv$theta <- tr$theta[input$L + 1, ]
+        rv$chain <- rbind(rv$chain, rv$theta)
+        rv$n <- rv$n + 1; rv$acc <- rv$acc + tr$accept
+        new_draws()
+    })
+    observeEvent(input$run, {
+        st <- s(); theta <- rv$theta; z <- rv$z; u <- rv$u; acc <- 0
+        out <- matrix(NA_real_, 100, 2)
+        for (i in 1:100) {
+            tr <- propose(st, theta, z, u, input$eps, input$L)
+            if (tr$accept) { theta <- tr$theta[input$L + 1, ]; acc <- acc + 1 }
+            out[i, ] <- theta
+            z <- rnorm(2); u <- runif(1)
+        }
+        rv$theta <- theta; rv$z <- z; rv$u <- u
+        rv$chain <- rbind(rv$chain, out); rv$n <- rv$n + 100; rv$acc <- rv$acc + acc
+    })
+    observeEvent(input$newp, new_draws())
+    observeEvent(input$reset, { rv$theta <- theta_start; clear_chain(); new_draws() })
+    observeEvent(input$m_id, {
+        updateSliderInput(session, "l1", value = 1)
+        updateSliderInput(session, "l2", value = 1)
+        updateSliderInput(session, "alpha", value = 0)
+    })
+    ## Sigma has eigenvalues 1 + rho (direction 45 degrees) and 1 - rho (135 degrees)
+    observeEvent(input$m_opt, {
+        updateSliderInput(session, "alpha", value = 45)
+        updateSliderInput(session, "l1", value = round(1 / (1 + input$rho), 2))
+        updateSliderInput(session, "l2", value = round(1 / (1 - input$rho), 2))
+    })
+
+    output$theta_plot <- renderPlot({
+        st <- s(); tr <- traj(); L <- nrow(tr$theta) - 1
+        par(mar = c(4, 4, 2.5, 1), pty = "s")
+        plot(NA, xlim = c(-3.5, 3.5), ylim = c(-3.5, 3.5), xlab = expression(theta[1]),
+             ylab = expression(theta[2]), main = expression("Position " * theta * ": target and trajectory"))
+        ellipses(st$Sigma, "gray65")
+        if (nrow(rv$chain)) points(rv$chain, pch = 19, cex = 0.5, col = adjustcolor("black", 0.35))
+        lines(tr$theta, col = "steelblue", lwd = 1.5)
+        points(tr$theta, pch = 19, cex = 0.6, col = "steelblue")
+        points(tr$theta[L + 1, 1], tr$theta[L + 1, 2], pch = 23, cex = 2,
+               bg = if (tr$accept) "forestgreen" else "darkorange")
+        points(tr$theta[1, 1], tr$theta[1, 2], pch = 21, cex = 1.8, bg = "firebrick")
+        legend("topleft", c("start", "proposal: accepted", "proposal: rejected", "chain draws"),
+               pch = c(21, 23, 23, 19), pt.bg = c("firebrick", "forestgreen", "darkorange", NA),
+               col = c("black", "black", "black", "gray50"), bty = "n", cex = 0.9)
+    })
+
+    output$p_plot <- renderPlot({
+        st <- s(); tr <- traj(); L <- nrow(tr$p) - 1
+        big <- max(abs(tr$p[is.finite(tr$p)]))
+        lim <- max(3.2 * sqrt(max(diag(st$M))), min(1.1 * big, 15 * sqrt(max(st$l))))
+        par(mar = c(4, 4, 2.5, 1), pty = "s")
+        plot(NA, xlim = c(-lim, lim), ylim = c(-lim, lim), xlab = expression(p[1]),
+             ylab = expression(p[2]), main = "Momentum p: N(0, M) and trajectory")
+        ellipses(st$M, "gray65")
+        lines(tr$p, col = "darkorange3", lwd = 1.5)
+        points(tr$p, pch = 19, cex = 0.6, col = "darkorange3")
+        points(tr$p[L + 1, 1], tr$p[L + 1, 2], pch = 23, cex = 2, bg = "white")
+        points(tr$p[1, 1], tr$p[1, 2], pch = 21, cex = 1.8, bg = "firebrick")
+    })
+
+    output$energy_plot <- renderPlot({
+        tr <- traj(); l <- seq_along(tr$H) - 1
+        E <- cbind(tr$H, tr$U, tr$K); E[!is.finite(E)] <- NA
+        layout(matrix(1:2), heights = c(1.7, 1))
+        par(mar = c(1.5, 4, 2.5, 1))
+        matplot(l, E, type = "l", lty = 1, lwd = c(3, 2, 2), col = c("black", "steelblue", "darkorange3"),
+                ylim = c(0, 1.35 * max(E, na.rm = TRUE)), xlab = "", ylab = "energy",
+                main = "Energies along the trajectory")
+        legend("top", c("H = U + K", "potential U", "kinetic K"), horiz = TRUE, bty = "n",
+               lwd = c(3, 2, 2), col = c("black", "steelblue", "darkorange3"), cex = 0.95)
+        par(mar = c(4, 4, 0.5, 1))
+        d <- E[, 1] - E[1, 1]
+        plot(l, d, type = "l", lwd = 2, ylim = range(c(d, -0.1, 0.1), na.rm = TRUE),
+             xlab = "leapfrog step", ylab = "H - H(start)")
+        abline(h = 0, lty = 2, col = "gray50")
+    })
+
+    output$info <- renderText({
+        st <- s(); tr <- traj()
+        ev <- Re(eigen(st$Minv %*% st$Sinv, only.values = TRUE)$values)   # squared frequencies
+        eps_max <- 2 / sqrt(max(ev))
+        sprintf(paste0(
+            "This trajectory: H(end) - H(start) = %s,  acceptance probability = %.3f  ->  %s\n",
+            "Chain with these settings: %d iterations, acceptance rate %s\n",
+            "Leapfrog is stable only if epsilon < %.3f%s;  condition number after preconditioning by M = %.1f;  ",
+            "trajectory length epsilon x L = %.2f"),
+            if (is.finite(tr$dH)) formatC(tr$dH, digits = 3, format = "g") else "overflow",
+            tr$prob, if (tr$accept) "accept" else "reject",
+            as.integer(rv$n), if (rv$n) sprintf("%.2f", rv$acc / rv$n) else "-",
+            eps_max, if (input$eps >= eps_max) "  (UNSTABLE now)" else "",
+            max(ev) / min(ev), input$eps * input$L)
+    })
+}
+
+shinyApp(ui, server)
+````
+
+::::
+
+This app accompanies *[Markov Chain Monte Carlo](../compstat_book/chapters/unit12_mcmc.html#hmc-bvn-app)* in the book.
