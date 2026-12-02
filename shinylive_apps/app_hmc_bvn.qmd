@@ -174,24 +174,16 @@ server <- function(input, output, session) {
                pch = c(21, 23, 23, 19), pt.bg = c("firebrick", "forestgreen", "darkorange", NA),
                col = c("black", "black", "black", "gray50"), bty = "n", cex = 0.9)
         ## diagnostics of the chain draws: target is mean 0, sd 1 for each coordinate.
-        ## The Shapiro-Wilk test assumes independent draws, so it is applied to the
-        ## chain thinned to every k-th draw, k = first lag at which the autocorrelations
-        ## of theta and theta^2 (both coordinates) are all below 0.1
+        ## The Shapiro-Wilk statistic W (1 for a perfectly normal sample) is shown rather
+        ## than its p-value, which assumes independent draws
         n <- nrow(rv$chain)
-        if (n >= 10) {
-            x <- rv$chain; kmax <- max(1, min(50, floor(n / 3)))
-            ok <- rep(TRUE, kmax)
-            for (v in list(x[, 1], x[, 2], x[, 1]^2, x[, 2]^2)) {
-                if (sd(v) > 0) ok <- ok & abs(acf(v, lag.max = kmax, plot = FALSE)$acf[-1]) < 0.1
-            }
-            k <- if (any(ok)) which(ok)[1] else kmax
-            y <- x[seq(n, 1, by = -k), , drop = FALSE]
-            if (nrow(y) > 5000) y <- y[1:5000, , drop = FALSE]                  # SW test needs n <= 5000
-            sw <- function(v) if (length(v) >= 3 && sd(v) > 0) sprintf("%.3f", shapiro.test(v)$p.value) else "-"
-            txt <- c(sprintf("n = %d draws (target: mean 0, sd 1)", n),
-                     sprintf("SW test on every %d-th draw: %d draws", k, nrow(y)),
-                     sprintf("theta1: mean %.2f, sd %.2f, SW p = %s", mean(x[, 1]), sd(x[, 1]), sw(y[, 1])),
-                     sprintf("theta2: mean %.2f, sd %.2f, SW p = %s", mean(x[, 2]), sd(x[, 2]), sw(y[, 2])))
+        if (n >= 3) {
+            x <- rv$chain
+            y <- if (n > 5000) x[(n - 4999):n, , drop = FALSE] else x                # SW test needs n <= 5000
+            sw <- function(v) if (sd(v) > 0) sprintf("%.3f", shapiro.test(v)$statistic) else "-"
+            txt <- c(sprintf("n = %d draws (target: mean 0, sd 1, W near 1)", n),
+                     sprintf("theta1: mean %.2f, sd %.2f, SW W = %s", mean(x[, 1]), sd(x[, 1]), sw(y[, 1])),
+                     sprintf("theta2: mean %.2f, sd %.2f, SW W = %s", mean(x[, 2]), sd(x[, 2]), sw(y[, 2])))
             legend("bottomright", txt, bty = "o", bg = adjustcolor("white", 0.85), box.col = "gray70",
                    cex = 0.85, adj = 0, text.font = 1, y.intersp = 1.1)
         }
@@ -259,7 +251,7 @@ Shows one Hamiltonian Monte Carlo trajectory at a time for a correlated bivariat
 * *Left:* position space, with contours of the target, the current trajectory from the red start to the diamond (green if the proposal will be accepted, orange if rejected), and the draws of the chain so far.
 * *Middle:* momentum space, with contours of $N_2(0,M)$ and the momentum along the same trajectory.
 * *Right:* $H$, $U$ and $K$ at each leapfrog step, and below them the energy error $H-H_\text{start}$.
-* *Left, bottom right:* once there are at least 10 draws, the mean and standard deviation of $\theta_1$ and of $\theta_2$ (target: mean 0, sd 1), and the Shapiro–Wilk normality p-value. The test assumes independent draws, so it is applied to the chain thinned to every $k$-th draw, where $k$ is the first lag at which the autocorrelations of $\theta$ and $\theta^2$ are all below 0.1 (at most 50). The number of thinned draws is a rough count of the effectively independent draws.
+* *Left, bottom right:* once there are at least 3 draws, the mean, standard deviation and Shapiro–Wilk statistic $W$ of $\theta_1$ and of $\theta_2$ (target: mean 0, sd 1, and $W$ close to 1, as it is for a normal sample). $W$ is shown instead of the p-value because the p-value assumes independent draws and is far too small for an autocorrelated chain. It uses the last 5000 draws when there are more.
 * *Text:* the acceptance probability of this trajectory, the acceptance rate of the chain, the largest stable step size, and the condition number that remains after preconditioning by $M$.
 
 **Controls.** Changing $\epsilon$, $L$ or $M$ redraws the trajectory **from the same starting position with the same random numbers**, so the effect of the setting can be compared directly. *Reset chain* returns to $\theta=(-2,-2)$; *New momentum p* redraws the momentum at the same position; *Leapfrog* applies the accept/reject decision to the trajectory shown and moves on; *Run iterations* adds the number of draws in the box before it (100 by default). Changing a slider clears the stored draws. *Set M = I* and *Set M = $\Sigma^{-1}$* fill in the $M$ sliders.
@@ -441,24 +433,16 @@ server <- function(input, output, session) {
                pch = c(21, 23, 23, 19), pt.bg = c("firebrick", "forestgreen", "darkorange", NA),
                col = c("black", "black", "black", "gray50"), bty = "n", cex = 0.9)
         ## diagnostics of the chain draws: target is mean 0, sd 1 for each coordinate.
-        ## The Shapiro-Wilk test assumes independent draws, so it is applied to the
-        ## chain thinned to every k-th draw, k = first lag at which the autocorrelations
-        ## of theta and theta^2 (both coordinates) are all below 0.1
+        ## The Shapiro-Wilk statistic W (1 for a perfectly normal sample) is shown rather
+        ## than its p-value, which assumes independent draws
         n <- nrow(rv$chain)
-        if (n >= 10) {
-            x <- rv$chain; kmax <- max(1, min(50, floor(n / 3)))
-            ok <- rep(TRUE, kmax)
-            for (v in list(x[, 1], x[, 2], x[, 1]^2, x[, 2]^2)) {
-                if (sd(v) > 0) ok <- ok & abs(acf(v, lag.max = kmax, plot = FALSE)$acf[-1]) < 0.1
-            }
-            k <- if (any(ok)) which(ok)[1] else kmax
-            y <- x[seq(n, 1, by = -k), , drop = FALSE]
-            if (nrow(y) > 5000) y <- y[1:5000, , drop = FALSE]                  # SW test needs n <= 5000
-            sw <- function(v) if (length(v) >= 3 && sd(v) > 0) sprintf("%.3f", shapiro.test(v)$p.value) else "-"
-            txt <- c(sprintf("n = %d draws (target: mean 0, sd 1)", n),
-                     sprintf("SW test on every %d-th draw: %d draws", k, nrow(y)),
-                     sprintf("theta1: mean %.2f, sd %.2f, SW p = %s", mean(x[, 1]), sd(x[, 1]), sw(y[, 1])),
-                     sprintf("theta2: mean %.2f, sd %.2f, SW p = %s", mean(x[, 2]), sd(x[, 2]), sw(y[, 2])))
+        if (n >= 3) {
+            x <- rv$chain
+            y <- if (n > 5000) x[(n - 4999):n, , drop = FALSE] else x                # SW test needs n <= 5000
+            sw <- function(v) if (sd(v) > 0) sprintf("%.3f", shapiro.test(v)$statistic) else "-"
+            txt <- c(sprintf("n = %d draws (target: mean 0, sd 1, W near 1)", n),
+                     sprintf("theta1: mean %.2f, sd %.2f, SW W = %s", mean(x[, 1]), sd(x[, 1]), sw(y[, 1])),
+                     sprintf("theta2: mean %.2f, sd %.2f, SW W = %s", mean(x[, 2]), sd(x[, 2]), sw(y[, 2])))
             legend("bottomright", txt, bty = "o", bg = adjustcolor("white", 0.85), box.col = "gray70",
                    cex = 0.85, adj = 0, text.font = 1, y.intersp = 1.1)
         }
