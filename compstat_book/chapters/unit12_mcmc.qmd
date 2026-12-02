@@ -1063,7 +1063,7 @@ knitr::kable(coherence, digits = 3, align = c("l", "r", "r", "r", "r"))
 
 ## Hamiltonian Monte Carlo and Stan
 
-### Why random walks struggle
+### Hamiltonian Dynamics and Leapfrog
 
 A random-walk proposal has no sense of direction: reaching a point one posterior standard deviation away takes $O(d)$ steps in $d$ dimensions, and far more along a narrow, correlated ridge, since most proposed directions immediately step off the ridge and get rejected. Gibbs suffers the same way when parameters are strongly correlated, since each step moves along only one coordinate axis. **Hamiltonian Monte Carlo (HMC)** uses the *gradient* $\nabla \log \pi(\theta)$ to propose points far away with high probability of acceptance.
 
@@ -1082,9 +1082,7 @@ keeps volume-preservation and reversibility exactly (negating $p$ and re-running
 
 **The role of $M$.** Any $M$ leaves $\pi$ invariant and only affects efficiency. The step size $\epsilon$ is limited by the narrowest direction of $\pi$, yet the trajectory must be long enough to cross the widest, so $L$ must grow like $\sqrt\kappa$ for a target with covariance $\Sigma$ of condition number $\kappa$. Taking $M\approx\Sigma^{-1}$ is equivalent to running HMC with $M=I$ on $z=M^{1/2}\theta$, whose covariance is about $I$: one $\epsilon$ then suits every direction. A diagonal $M$ rescales the parameters; a dense $M$ also removes correlations.
 
-### Hamiltonian dynamics in one dimension
-
-To see the dynamics, take the target $N(0,1)$, so $U(\theta)=\theta^2/2$ and $H=(\theta^2+p^2)/2$. The exact flow $\dot\theta=p,\ \dot p=-\theta$ is a mass on a spring (or a pendulum at small angles): $\theta$ is the displacement and $p$ the momentum. It keeps $H$ fixed, so kinetic and potential energy trade off, and in the phase plane the state moves clockwise around a circle. Leapfrog stays close to the circle, but its end point (diamond) lies on a slightly different circle, $H^*\neq H$; it is accepted with probability $\min\{1,e^{H-H^*}\}$, which is high because $H^*\approx H$. Refreshing $p\sim N(0,1)$ at $\theta^*$ moves the state *vertically* to another circle, a new energy level (orange), and the next leapfrog trajectory explores from there.
+**The dynamics in one dimension.** To see them, take the target $N(0,1)$, so $U(\theta)=\theta^2/2$ and $H=(\theta^2+p^2)/2$. The exact flow $\dot\theta=p,\ \dot p=-\theta$ is a mass on a spring (or a pendulum at small angles): $\theta$ is the displacement and $p$ the momentum. It keeps $H$ fixed, so kinetic and potential energy trade off, and in the phase plane the state moves clockwise around a circle. Leapfrog stays close to the circle, but its end point (diamond) lies on a slightly different circle, $H^*\neq H$; it is accepted with probability $\min\{1,e^{H-H^*}\}$, which is high because $H^*\approx H$. Refreshing $p\sim N(0,1)$ at $\theta^*$ moves the state *vertically* to another circle, a new energy level (orange), and the next leapfrog trajectory explores from there.
 
 ```{r}
 #| label: fig-hamiltonian-1d
@@ -1172,10 +1170,44 @@ Starting from $\theta^{(0)}$, repeat:
 - **Step 2.2.** Accept $\theta^{(t)} = \theta^*$ with probability $\min\{\exp[H(\theta^{(t-1)},p) - H(\theta^*,p^*)], 1\}$; otherwise $\theta^{(t)} = \theta^{(t-1)}$.
 :::
 
-**Remarks on the algorithm:**
+#### The proposal after $L$ leapfrog steps {.unnumbered}
 
-- Step 1 is a Gibbs update of $p$ from its own conditional (it does not depend on $\theta$); Step 2 is a Metropolis update of $(\theta,p)$. Each leaves $\pi(\theta,p)$ invariant.
-- Because $H$ is nearly conserved, acceptance stays high (typically $0.65$–$0.8$) even though $\theta^*$ may be far from $\theta^{(t-1)}$.
+Write $g(\theta)=\nabla\log\pi(\theta)$, $\theta_0=\theta^{(t-1)}$ and $p_0=p$, and let $\theta_l$ be the position after $l$ leapfrog steps. Two successive half-steps of the momentum combine into one full step, so the momentum used to move from $\theta_l$ to $\theta_{l+1}$ is the starting momentum plus all the gradient "kicks" received so far:
+$$
+p_{l+1/2} = p_0 + \frac{\epsilon}{2}\,g(\theta_0) + \epsilon\sum_{j=1}^{l} g(\theta_j),
+\qquad
+\theta_{l+1} = \theta_l + \epsilon M^{-1}p_{l+1/2}.
+$$
+Adding the $L$ position updates gives the proposal $\theta^*=\theta_L$:
+$$
+\theta^* = \theta_0
++ \underbrace{L\epsilon\, M^{-1}p_0}_{\text{random momentum}}
++ \underbrace{\epsilon^2 M^{-1}\Big[\frac{L}{2}\,g(\theta_0) + \sum_{j=1}^{L-1}(L-j)\,g(\theta_j)\Big]}_{\text{accumulated gradient}},
+$$
+and the final momentum is
+$$
+p^* = p_0 + \epsilon\Big[\tfrac12 g(\theta_0) + \sum_{j=1}^{L-1} g(\theta_j) + \tfrac12 g(\theta_L)\Big].
+$$
+
+**How the gradient and the momentum determine the trajectory.** The gradient determines how the path bends, and the random momentum modifies which path is taken.
+
+- **Without the gradient** ($g\equiv0$, a flat target), the particle would move in a straight line, $\theta_0+L\epsilon M^{-1}p_0$. Since $p_0\sim N_d(0,M)$, the velocity $M^{-1}p_0\sim N_d(0,M^{-1})$ is a random direction and speed. This is the only random ingredient of the proposal.
+- **The gradient bends this line** toward regions of higher density. A kick given at an early position $\theta_j$ has the rest of the trajectory in which to act, hence its weight $L-j$ in the formula for $\theta^*$. When the momentum carries the particle away from the high-density region, the gradient opposes the motion, slows it and eventually turns it around. There is no friction, so the particle does not settle at the mode as a gradient-ascent iteration would; it passes through and climbs the other side.
+- **The momentum is not noise added at the end.** The gradients are evaluated at the positions $\theta_j$, which themselves depend on $p_0$. A different $p_0$ therefore leads the particle through a different part of the surface, where it receives different kicks, and $\theta^*$ depends on $p_0$ nonlinearly. Given $(\theta_0,p_0)$ the proposal is completely deterministic.
+
+With $L=1$, the formula for $\theta^*$ reduces to $\theta^*=\theta_0+\frac{\epsilon^2}{2}M^{-1}g(\theta_0)+\epsilon M^{-1}p_0$: a gradient drift plus Gaussian noise, which is the proposal of the *Metropolis-adjusted Langevin algorithm* (MALA). Because the direction is redrawn after every step, MALA still moves much like a random walk. With $L>1$ one momentum draw is kept for the whole trajectory, so the motion persists in a consistent direction while the gradient steers it.
+
+#### Discussion of the algorithm {.unnumbered}
+
+**A Gibbs step followed by a Metropolis step.** Because $\pi(\theta,p)\propto e^{-U(\theta)}e^{-K(p)}$ factorizes, the conditional distribution of $p$ given $\theta$ is $N_d(0,M)$ whatever $\theta$ is, so Step 1 is an exact Gibbs update of $p$. Step 2 is a Metropolis update of the pair $(\theta,p)$. Each step leaves $\pi(\theta,p)$ invariant, so their composition does too, and the $\theta$-coordinates of the chain have the target as their stationary distribution. The two steps have different jobs. The leapfrog trajectory stays near one level of $H$; the momentum refresh changes the level. Without Step 1 the chain could not explore all energy levels.
+
+**Why the acceptance probability is so simple.** The map "run $L$ leapfrog steps, then negate the momentum" is its own inverse and preserves volume. The proposal is therefore symmetric on the joint space with Jacobian 1, and the Metropolis ratio is just $\pi(\theta^*,p^*)/\pi(\theta_0,p_0)=\exp\{H(\theta_0,p_0)-H(\theta^*,p^*)\}$. No proposal density has to be computed, even though $\theta^*$ is a complicated function of $\theta_0$ and $p_0$. The negation is needed only for this argument: $K(p)=K(-p)$ and the momentum is redrawn at the next iteration.
+
+**Why distant proposals are still accepted.** The exact flow conserves $H$, so it would always be accepted. Leapfrog with a stable step size makes an error in $H$ of order $\epsilon^2$ that oscillates and does not keep growing as $L$ increases. Acceptance therefore stays high (typically $0.65$–$0.8$ in well-tuned use) even though $\theta^*$ may be far from $\theta^{(t-1)}$. The accept/reject step removes the discretization error exactly, so the stationary distribution is $\pi$, not an approximation of it.
+
+**Choosing $\epsilon$ and $L$.** If $\epsilon$ is too large, leapfrog becomes unstable, $H$ explodes and nearly every proposal is rejected. If it is too small, many gradient evaluations are spent on a short distance. What matters for exploration is mainly the trajectory length $L\epsilon$: if it is too short the sampler behaves like a random walk, and if it is too long the trajectory turns back toward where it started, wasting computation. Each iteration costs about $L$ gradient evaluations.
+
+**High acceptance does not imply good mixing.** Take the target $N_d(0,\Sigma)$ with $M=\Sigma^{-1}$. The exact trajectory of length $\tau$ ends at $\theta_0\cos\tau+\Sigma p_0\sin\tau$, where $\Sigma p_0\sim N_d(0,\Sigma)$. At $\tau=\pi/2$ the proposal is an independent draw from the target; at $\tau=2\pi$ it returns to $\theta_0$, and the chain barely moves although every proposal is accepted. The No-U-Turn criterion below chooses the trajectory length automatically.
 
 ```{r}
 #| label: hmc-fn
