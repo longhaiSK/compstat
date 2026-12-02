@@ -1157,7 +1157,9 @@ legend("bottom", c("start", "exact flow, level H", "leapfrog path", "level H* (p
        bty = "n", cex = 0.75, ncol = 2)
 ```
 
-### The algorithm
+### Hamiltonian Monte Carlo
+
+HMC alternates a momentum refresh with a Metropolis update whose proposal is a leapfrog trajectory.
 
 ::: {.callout-note appearance="minimal"}
 Starting from $\theta^{(0)}$, repeat:
@@ -1170,7 +1172,13 @@ Starting from $\theta^{(0)}$, repeat:
 - **Step 2.2.** Accept $\theta^{(t)} = \theta^*$ with probability $\min\{\exp[H(\theta^{(t-1)},p) - H(\theta^*,p^*)], 1\}$; otherwise $\theta^{(t)} = \theta^{(t-1)}$.
 :::
 
-#### The proposal after $L$ leapfrog steps {.unnumbered}
+#### Validity: a Gibbs step and a Metropolis step {.unnumbered}
+
+**A Gibbs step followed by a Metropolis step.** Because $\pi(\theta,p)\propto e^{-U(\theta)}e^{-K(p)}$ factorizes, the conditional distribution of $p$ given $\theta$ is $N_d(0,M)$ whatever $\theta$ is, so Step 1 is an exact Gibbs update of $p$. Step 2 is a Metropolis update of the pair $(\theta,p)$. Each step leaves $\pi(\theta,p)$ invariant, so their composition does too, and the $\theta$-coordinates of the chain have the target as their stationary distribution. The two steps have different jobs. The leapfrog trajectory stays near one level of $H$; the momentum refresh changes the level. Without Step 1 the chain could not explore all energy levels.
+
+**Why the acceptance probability is so simple.** The map "run $L$ leapfrog steps, then negate the momentum" is its own inverse and preserves volume. The proposal is therefore symmetric on the joint space with Jacobian 1, and the Metropolis ratio is just $\pi(\theta^*,p^*)/\pi(\theta_0,p_0)=\exp\{H(\theta_0,p_0)-H(\theta^*,p^*)\}$. No proposal density has to be computed, even though $\theta^*$ is a complicated function of $\theta_0$ and $p_0$. The negation is needed only for this argument: $K(p)=K(-p)$ and the momentum is redrawn at the next iteration.
+
+#### How the gradient moves $\theta$ {.unnumbered}
 
 Write $g(\theta)=\nabla\log\pi(\theta)$, $\theta_0=\theta^{(t-1)}$ and $p_0=p$, and let $\theta_l$ be the position after $l$ leapfrog steps. Two successive half-steps of the momentum combine into one full step, so the momentum used to move from $\theta_l$ to $\theta_{l+1}$ is the starting momentum plus all the gradient "kicks" received so far:
 $$
@@ -1197,15 +1205,11 @@ $$
 
 With $L=1$, the formula for $\theta^*$ reduces to $\theta^*=\theta_0+\frac{\epsilon^2}{2}M^{-1}g(\theta_0)+\epsilon M^{-1}p_0$: a gradient drift plus Gaussian noise, which is the proposal of the *Metropolis-adjusted Langevin algorithm* (MALA). Because the direction is redrawn after every step, MALA still moves much like a random walk. With $L>1$ one momentum draw is kept for the whole trajectory, so the motion persists in a consistent direction while the gradient steers it.
 
-#### Discussion of the algorithm {.unnumbered}
-
-**A Gibbs step followed by a Metropolis step.** Because $\pi(\theta,p)\propto e^{-U(\theta)}e^{-K(p)}$ factorizes, the conditional distribution of $p$ given $\theta$ is $N_d(0,M)$ whatever $\theta$ is, so Step 1 is an exact Gibbs update of $p$. Step 2 is a Metropolis update of the pair $(\theta,p)$. Each step leaves $\pi(\theta,p)$ invariant, so their composition does too, and the $\theta$-coordinates of the chain have the target as their stationary distribution. The two steps have different jobs. The leapfrog trajectory stays near one level of $H$; the momentum refresh changes the level. Without Step 1 the chain could not explore all energy levels.
-
-**Why the acceptance probability is so simple.** The map "run $L$ leapfrog steps, then negate the momentum" is its own inverse and preserves volume. The proposal is therefore symmetric on the joint space with Jacobian 1, and the Metropolis ratio is just $\pi(\theta^*,p^*)/\pi(\theta_0,p_0)=\exp\{H(\theta_0,p_0)-H(\theta^*,p^*)\}$. No proposal density has to be computed, even though $\theta^*$ is a complicated function of $\theta_0$ and $p_0$. The negation is needed only for this argument: $K(p)=K(-p)$ and the momentum is redrawn at the next iteration.
-
 **Why distant proposals are still accepted.** The exact flow conserves $H$, so it would always be accepted. Leapfrog with a stable step size makes an error in $H$ of order $\epsilon^2$ that oscillates and does not keep growing as $L$ increases. Acceptance therefore stays high (typically $0.65$–$0.8$ in well-tuned use) even though $\theta^*$ may be far from $\theta^{(t-1)}$. The accept/reject step removes the discretization error exactly, so the stationary distribution is $\pi$, not an approximation of it.
 
-**Choosing $\epsilon$ and $L$.** If $\epsilon$ is too large, leapfrog becomes unstable, $H$ explodes and nearly every proposal is rejected. If it is too small, many gradient evaluations are spent on a short distance. What matters for exploration is mainly the trajectory length $L\epsilon$: if it is too short the sampler behaves like a random walk, and if it is too long the trajectory turns back toward where it started, wasting computation. Each iteration costs about $L$ gradient evaluations.
+#### Choosing $\epsilon$ and $L$ {.unnumbered}
+
+If $\epsilon$ is too large, leapfrog becomes unstable, $H$ explodes and nearly every proposal is rejected. If it is too small, many gradient evaluations are spent on a short distance. What matters for exploration is mainly the trajectory length $L\epsilon$: if it is too short the sampler behaves like a random walk, and if it is too long the trajectory turns back toward where it started, wasting computation. Each iteration costs about $L$ gradient evaluations.
 
 **High acceptance does not imply good mixing.** Take the target $N_d(0,\Sigma)$ with $M=\Sigma^{-1}$. The exact trajectory of length $\tau$ ends at $\theta_0\cos\tau+\Sigma p_0\sin\tau$, where $\Sigma p_0\sim N_d(0,\Sigma)$. At $\tau=\pi/2$ the proposal is an independent draw from the target; at $\tau=2\pi$ it returns to $\theta_0$, and the chain barely moves although every proposal is accepted. The No-U-Turn criterion below chooses the trajectory length automatically.
 
