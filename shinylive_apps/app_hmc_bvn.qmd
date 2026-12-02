@@ -67,7 +67,64 @@ propose <- function(s, theta, z, u, eps, L) {
     tr$dH <- dH
     tr$prob <- if (is.finite(dH)) min(1, exp(-dH)) else 0
     tr$accept <- u < tr$prob
+    tr$i0 <- 1; tr$i1 <- if (tr$accept) L + 1 else 1; tr$iend <- L + 1
+    tr$keep <- rep(TRUE, L + 1)
     tr
+}
+
+## one NUTS iteration (Hoffman and Gelman 2014, Algorithm 3). The trajectory doubles
+## in a random direction (dirs = +-1) until its two ends make a U-turn, i.e. stop
+## moving apart in the metric of M, (theta+ - theta-)' p < 0 at either end; or a
+## sub-trajectory of the new half makes one; or the energy diverges. Only states
+## with exp(-H) above the slice level u exp(-H_start) are candidates. After each
+## valid doubling the current choice moves to a uniformly drawn candidate of the new
+## half with probability min(1, n_new / n_old) (us holds the uniforms), which
+## favours states far from the start. A new half that fails is left out.
+nuts <- function(s, theta, z, u, dirs, us, eps, maxdepth = 10) {
+    p <- drop(s$R %*% (sqrt(s$l) * z))
+    Hf <- function(th, mom) 0.5 * rowSums((th %*% s$Sinv) * th) + 0.5 * rowSums((mom %*% s$Minv) * mom)
+    uturn <- function(thm, pm, thp, pp) { d <- thp - thm; sum(d * pm) < 0 || sum(d * pp) < 0 }
+    TH <- matrix(theta, 1); P <- matrix(p, 1); keep <- TRUE; i0 <- 1; i1 <- 1; ncand <- 1
+    H0 <- Hf(TH, P); logu <- -H0 + log(u); reason <- "maximum depth"; depth <- maxdepth
+    for (j in seq_len(maxdepth) - 1) {
+        v <- dirs[j + 1]; n <- 2^j; k <- if (v > 0) nrow(TH) else 1
+        th <- TH[k, ]; mom <- P[k, ]
+        nT <- nP <- matrix(NA_real_, n, 2)
+        for (i in seq_len(n)) {
+            mom <- mom - v * eps / 2 * drop(s$Sinv %*% th)
+            th <- th + v * eps * drop(s$Minv %*% mom)
+            mom <- mom - v * eps / 2 * drop(s$Sinv %*% th)
+            nT[i, ] <- th; nP[i, ] <- mom
+        }
+        if (v < 0) { nT <- nT[n:1, , drop = FALSE]; nP <- nP[n:1, , drop = FALSE] }   # time order
+        Hn <- Hf(nT, nP)
+        div <- any(!is.finite(Hn)) || any(Hn - H0 > 1000)
+        bad <- div; size <- 2
+        while (!bad && size <= n) {                    # U-turns inside the new half
+            for (b in seq(1, n, by = size)) {
+                e <- b + size - 1
+                if (uturn(nT[b, ], nP[b, ], nT[e, ], nP[e, ])) { bad <- TRUE; break }
+            }
+            size <- 2 * size
+        }
+        if (v < 0) { i0 <- i0 + n; i1 <- i1 + n }
+        if (!bad) {                                    # progressive choice of the next state
+            cn <- which(is.finite(Hn) & -Hn >= logu)
+            if (length(cn) && us[2 * j + 1] < min(1, length(cn) / ncand)) {
+                pick <- cn[max(1, ceiling(us[2 * j + 2] * length(cn)))]
+                i1 <- if (v > 0) nrow(TH) + pick else pick
+            }
+            ncand <- ncand + length(cn)
+        }
+        if (v > 0) { TH <- rbind(TH, nT); P <- rbind(P, nP); keep <- c(keep, rep(!bad, n)) }
+        else { TH <- rbind(nT, TH); P <- rbind(nP, P); keep <- c(rep(!bad, n), keep) }
+        if (bad) { reason <- if (div) "divergence" else "U-turn inside the new half"; depth <- j + 1; break }
+        if (uturn(TH[1, ], P[1, ], TH[nrow(TH), ], P[nrow(P), ])) { reason <- "U-turn"; depth <- j + 1; break }
+    }
+    H <- Hf(TH, P); U <- 0.5 * rowSums((TH %*% s$Sinv) * TH)
+    list(theta = TH, p = P, U = U, K = H - U, H = H, i0 = i0, i1 = i1, iend = i1, keep = keep,
+         depth = depth, reason = reason, ncand = ncand, nsteps = nrow(TH) - 1,
+         accept = i1 != i0, dH = H[i1] - H0)
 }
 
 ## contour ellipses of N(0, V) at 1, 2 and 3 "standard deviations"
@@ -98,7 +155,9 @@ ui <- fluidPage(
             actionButton("nxt", "Leapfrog", class = "btn-primary"),
             div(style = "display:inline-block;width:90px;vertical-align:middle;margin:0 4px 0 12px",
                 numericInput("n_iter", NULL, 100, min = 1, max = 10000, step = 100)),
-            actionButton("run", "Run iterations")
+            actionButton("run", "Run iterations"),
+            div(style = "display:inline-block;vertical-align:middle;margin-left:12px",
+                checkboxInput("nuts", tags$b("NUTS"), FALSE))
         )
     ),
     fluidRow(
@@ -106,26 +165,36 @@ ui <- fluidPage(
         column(4, plotOutput("p_plot", height = "400px")),
         column(4, plotOutput("energy_plot", height = "400px"))
     ),
-    verbatimTextOutput("info")
+    verbatimTextOutput("info"),
+    ## grey out the L slider while NUTS chooses the trajectory length
+    tags$script(HTML("Shiny.addCustomMessageHandler('disableL', function(d) {
+        var sl = $('#L').data('ionRangeSlider'); if (sl) sl.update({disable: d}); });"))
 )
 
 server <- function(input, output, session) {
     rv <- reactiveValues(theta = theta_start, z = c(1.0, -0.6), u = 0.5,
+                         dirs = c(1, -1, 1, 1, -1, 1, -1, -1, 1, 1), u2 = rep(0.5, 20),
                          chain = matrix(numeric(0), 0, 2), n = 0, acc = 0)
 
     s <- reactive(setup(input$rho, input$l1, input$l2, input$alpha))
-    traj <- reactive(propose(s(), rv$theta, rv$z, rv$u, input$eps, input$L))
+    step1 <- function(st, theta, z, u, dirs, u2)
+        if (isTRUE(input$nuts)) nuts(st, theta, z, u, dirs, u2, input$eps)
+        else propose(st, theta, z, u, input$eps, input$L)
+    traj <- reactive(step1(s(), rv$theta, rv$z, rv$u, rv$dirs, rv$u2))
 
     clear_chain <- function() { rv$chain <- matrix(numeric(0), 0, 2); rv$n <- 0; rv$acc <- 0 }
     ## draws made with different settings are not mixed together
-    observeEvent(list(input$rho, input$eps, input$L, input$l1, input$l2, input$alpha),
+    observeEvent(list(input$rho, input$eps, input$L, input$l1, input$l2, input$alpha, input$nuts),
                  clear_chain(), ignoreInit = TRUE)
+    observeEvent(input$nuts, session$sendCustomMessage("disableL", isTRUE(input$nuts)))
 
-    new_draws <- function() { rv$z <- rnorm(2); rv$u <- runif(1) }
+    new_draws <- function() {
+        rv$z <- rnorm(2); rv$u <- runif(1); rv$dirs <- sample(c(-1, 1), 10, TRUE); rv$u2 <- runif(20)
+    }
 
     observeEvent(input$nxt, {
         tr <- traj()
-        if (tr$accept) rv$theta <- tr$theta[input$L + 1, ]
+        rv$theta <- tr$theta[tr$i1, ]
         rv$chain <- rbind(rv$chain, rv$theta)
         rv$n <- rv$n + 1; rv$acc <- rv$acc + tr$accept
         new_draws()
@@ -133,15 +202,15 @@ server <- function(input, output, session) {
     observeEvent(input$run, {
         req(is.numeric(input$n_iter), !is.na(input$n_iter))
         N <- max(1, min(10000, round(input$n_iter)))
-        st <- s(); theta <- rv$theta; z <- rv$z; u <- rv$u; acc <- 0
+        st <- s(); theta <- rv$theta; z <- rv$z; u <- rv$u; dirs <- rv$dirs; u2 <- rv$u2; acc <- 0
         out <- matrix(NA_real_, N, 2)
         for (i in seq_len(N)) {
-            tr <- propose(st, theta, z, u, input$eps, input$L)
-            if (tr$accept) { theta <- tr$theta[input$L + 1, ]; acc <- acc + 1 }
+            tr <- step1(st, theta, z, u, dirs, u2)
+            theta <- tr$theta[tr$i1, ]; acc <- acc + tr$accept
             out[i, ] <- theta
-            z <- rnorm(2); u <- runif(1)
+            z <- rnorm(2); u <- runif(1); dirs <- sample(c(-1, 1), 10, TRUE); u2 <- runif(20)
         }
-        rv$theta <- theta; rv$z <- z; rv$u <- u
+        rv$theta <- theta; rv$z <- z; rv$u <- u; rv$dirs <- dirs; rv$u2 <- u2
         rv$chain <- rbind(rv$chain, out); rv$n <- rv$n + N; rv$acc <- rv$acc + acc
     })
     observeEvent(input$newp, new_draws())
@@ -159,20 +228,30 @@ server <- function(input, output, session) {
     })
 
     output$theta_plot <- renderPlot({
-        st <- s(); tr <- traj(); L <- nrow(tr$theta) - 1
+        st <- s(); tr <- traj(); nu <- isTRUE(input$nuts)
         par(mar = c(4, 4, 2.5, 1), pty = "s")
         plot(NA, xlim = c(-3.5, 3.5), ylim = c(-3.5, 3.5), xlab = expression(theta[1]),
              ylab = expression(theta[2]), main = expression("Position " * theta * ": target and trajectory"))
         ellipses(st$Sigma, "gray65")
         if (nrow(rv$chain)) points(rv$chain, pch = 19, cex = 0.5, col = adjustcolor("black", 0.35))
         lines(tr$theta, col = "steelblue", lwd = 1.5)
-        points(tr$theta, pch = 19, cex = 0.6, col = "steelblue")
-        points(tr$theta[L + 1, 1], tr$theta[L + 1, 2], pch = 23, cex = 2,
-               bg = if (tr$accept) "forestgreen" else "darkorange")
-        points(tr$theta[1, 1], tr$theta[1, 2], pch = 21, cex = 1.8, bg = "firebrick")
-        legend("topleft", c("start", "proposal: accepted", "proposal: rejected", "chain draws"),
-               pch = c(21, 23, 23, 19), pt.bg = c("firebrick", "forestgreen", "darkorange", NA),
-               col = c("black", "black", "black", "gray50"), bty = "n", cex = 0.9)
+        points(tr$theta, pch = 19, cex = 0.6, col = ifelse(tr$keep, "steelblue", "gray60"))
+        if (nu) {
+            ends <- tr$theta[c(1, nrow(tr$theta)), ]
+            points(ends, pch = 24, cex = 1.4, bg = "gold")
+            points(tr$theta[tr$i1, 1], tr$theta[tr$i1, 2], pch = 23, cex = 2, bg = "forestgreen")
+        } else {
+            points(tr$theta[tr$iend, 1], tr$theta[tr$iend, 2], pch = 23, cex = 2,
+                   bg = if (tr$accept) "forestgreen" else "darkorange")
+        }
+        points(tr$theta[tr$i0, 1], tr$theta[tr$i0, 2], pch = 21, cex = 1.8, bg = "firebrick")
+        if (nu) legend("topleft", c("start", "ends of the trajectory", "next state (drawn)",
+                                   "left out (U-turn inside)", "chain draws"),
+                       pch = c(21, 24, 23, 19, 19), pt.bg = c("firebrick", "gold", "forestgreen", NA, NA),
+                       col = c("black", "black", "black", "gray60", "gray50"), bty = "n", cex = 0.9)
+        else legend("topleft", c("start", "proposal: accepted", "proposal: rejected", "chain draws"),
+                    pch = c(21, 23, 23, 19), pt.bg = c("firebrick", "forestgreen", "darkorange", NA),
+                    col = c("black", "black", "black", "gray50"), bty = "n", cex = 0.9)
         ## diagnostics of the chain draws: target is mean 0, sd 1 for each coordinate.
         ## The Shapiro-Wilk statistic W (1 for a perfectly normal sample) is shown rather
         ## than its p-value, which assumes independent draws
@@ -190,7 +269,7 @@ server <- function(input, output, session) {
     })
 
     output$p_plot <- renderPlot({
-        st <- s(); tr <- traj(); L <- nrow(tr$p) - 1
+        st <- s(); tr <- traj()
         big <- max(abs(tr$p[is.finite(tr$p)]))
         lim <- max(3.2 * sqrt(max(diag(st$M))), min(1.1 * big, 15 * sqrt(max(st$l))))
         par(mar = c(4, 4, 2.5, 1), pty = "s")
@@ -199,12 +278,12 @@ server <- function(input, output, session) {
         ellipses(st$M, "gray65")
         lines(tr$p, col = "darkorange3", lwd = 1.5)
         points(tr$p, pch = 19, cex = 0.6, col = "darkorange3")
-        points(tr$p[L + 1, 1], tr$p[L + 1, 2], pch = 23, cex = 2, bg = "white")
-        points(tr$p[1, 1], tr$p[1, 2], pch = 21, cex = 1.8, bg = "firebrick")
+        points(tr$p[tr$iend, 1], tr$p[tr$iend, 2], pch = 23, cex = 2, bg = "white")
+        points(tr$p[tr$i0, 1], tr$p[tr$i0, 2], pch = 21, cex = 1.8, bg = "firebrick")
     })
 
     output$energy_plot <- renderPlot({
-        tr <- traj(); l <- seq_along(tr$H) - 1
+        tr <- traj(); l <- seq_along(tr$H) - tr$i0
         E <- cbind(tr$H, tr$U, tr$K); E[!is.finite(E)] <- NA
         layout(matrix(1:2), heights = c(1.7, 1))
         par(mar = c(1.5, 4, 2.5, 1))
@@ -213,17 +292,31 @@ server <- function(input, output, session) {
                 main = "Energies along the trajectory")
         legend("top", c("H = U + K", "potential U", "kinetic K"), horiz = TRUE, bty = "n",
                lwd = c(3, 2, 2), col = c("black", "steelblue", "darkorange3"), cex = 0.95)
+        abline(v = c(0, tr$i1 - tr$i0), lty = c(1, 2), col = c("firebrick", "forestgreen"))
         par(mar = c(4, 4, 0.5, 1))
-        d <- E[, 1] - E[1, 1]
+        d <- E[, 1] - E[tr$i0, 1]
         plot(l, d, type = "l", lwd = 2, ylim = range(c(d, -0.1, 0.1), na.rm = TRUE),
-             xlab = "leapfrog step", ylab = "H - H(start)")
+             xlab = if (isTRUE(input$nuts)) "leapfrog step (negative: backward in time)" else "leapfrog step",
+             ylab = "H - H(start)")
         abline(h = 0, lty = 2, col = "gray50")
+        abline(v = c(0, tr$i1 - tr$i0), lty = c(1, 2), col = c("firebrick", "forestgreen"))
     })
 
     output$info <- renderText({
         st <- s(); tr <- traj()
         ev <- Re(eigen(st$Minv %*% st$Sinv, only.values = TRUE)$values)   # squared frequencies
         eps_max <- 2 / sqrt(max(ev))
+        if (isTRUE(input$nuts)) return(sprintf(paste0(
+            "NUTS: tree depth %d, %d leapfrog steps (%d backward, %d forward), stopped by %s\n",
+            "Next state: step %+d, drawn from %d states inside the slice;  its H - H(start) = %s\n",
+            "Chain with these settings: %d iterations, moved in %s of them\n",
+            "Leapfrog is stable only if epsilon < %.3f%s;  condition number after preconditioning by M = %.1f;  ",
+            "trajectory length epsilon x steps = %.2f"),
+            as.integer(tr$depth), as.integer(tr$nsteps), as.integer(tr$i0 - 1), as.integer(tr$nsteps - tr$i0 + 1),
+            tr$reason, as.integer(tr$i1 - tr$i0), as.integer(tr$ncand), formatC(tr$dH, digits = 3, format = "g"),
+            as.integer(rv$n), if (rv$n) sprintf("%.2f", rv$acc / rv$n) else "-",
+            eps_max, if (input$eps >= eps_max) "  (UNSTABLE now)" else "",
+            max(ev) / min(ev), input$eps * tr$nsteps))
         sprintf(paste0(
             "This trajectory: H(end) - H(start) = %s,  acceptance probability = %.3f  ->  %s\n",
             "Chain with these settings: %d iterations, acceptance rate %s\n",
@@ -254,14 +347,17 @@ Shows one Hamiltonian Monte Carlo trajectory at a time for a correlated bivariat
 * *Left, bottom right:* once there are at least 3 draws, the mean, standard deviation and Shapiro–Wilk statistic $W$ of $\theta_1$ and of $\theta_2$ (target: mean 0, sd 1, and $W$ close to 1, as it is for a normal sample). $W$ is shown instead of the p-value because the p-value assumes independent draws and is far too small for an autocorrelated chain. It uses the last 5000 draws when there are more.
 * *Text:* the acceptance probability of this trajectory, the acceptance rate of the chain, the largest stable step size, and the condition number that remains after preconditioning by $M$.
 
-**Controls.** Changing $\epsilon$, $L$ or $M$ redraws the trajectory **from the same starting position with the same random numbers**, so the effect of the setting can be compared directly. *Reset chain* returns to $\theta=(-2,-2)$; *New momentum p* redraws the momentum at the same position; *Leapfrog* applies the accept/reject decision to the trajectory shown and moves on; *Run iterations* adds the number of draws in the box before it (100 by default). Changing a slider clears the stored draws. *Set M = I* and *Set M = $\Sigma^{-1}$* fill in the $M$ sliders.
+**Controls.** Changing $\epsilon$, $L$ or $M$ redraws the trajectory **from the same starting position with the same random numbers**, so the effect of the setting can be compared directly. *Reset chain* returns to $\theta=(-2,-2)$; *New momentum p* redraws the momentum at the same position; *Leapfrog* applies the accept/reject decision to the trajectory shown and moves on; *Run iterations* adds the number of draws in the box before it (100 by default). Changing a slider or the *NUTS* box clears the stored draws. *Set M = I* and *Set M = $\Sigma^{-1}$* fill in the $M$ sliders.
+
+**NUTS.** Ticking *NUTS* replaces the fixed $L$ (its slider is greyed out) by the No-U-Turn Sampler. The trajectory starts from the current state and doubles in length, $1, 2, 4, \dots$ steps, each time in a random direction, forward or backward in time, until its two ends stop moving apart, that is until $(\theta_+-\theta_-)^\top p<0$ at one end, which measures the distance in the metric of $M$. The doubling also stops if a sub-trajectory of the new half makes such a U-turn (that half is then left out, grey dots) or if the energy diverges. The next state is drawn from the states of the trajectory whose $e^{-H}$ lies above a random slice level, with preference for the newer, more distant half (Hoffman and Gelman, 2014, Algorithm 3); there is no separate accept/reject step. The yellow triangles mark the two ends, the green diamond the next state; the energy panel runs from the backward end (negative steps) to the forward end, with the start at 0 and the next state as the green dashed line. *Leapfrog* runs one NUTS iteration.
 
 **What to try** (with the default $\rho=0.95$).
 
 1. **Step size.** With $M=I$ the leapfrog is stable only if $\epsilon<2\sqrt{1-\rho}\approx0.447$. Move $\epsilon$ from 0.2 to 0.43: the energy error grows and the acceptance rate drops to about a half. At 0.46 the energy explodes and almost every proposal is rejected.
 2. **Number of steps.** With $\epsilon=0.2$, set $L=1$: each proposal is a short, random-walk-like move and successive draws are highly correlated. Around $L=10$ successive draws are nearly uncorrelated. With larger $L$ the trajectory turns back and retraces ground it has covered, which costs gradient evaluations without going further.
 3. **Mass matrix.** Press *Set M = $\Sigma^{-1}$*. The stability limit rises to about 2, the condition number falls to 1, and the energy error nearly vanishes. Now $\epsilon=1$ with $L=2$ is enough, 2 gradient steps instead of 10.
-4. **A badly chosen mass matrix.** Keep $\lambda_1$ and $\lambda_2$ from step 3 but change $\alpha$ from 45 to 135 degrees. This is worse than $M=I$: the stability limit drops to about 0.32 and the condition number rises above 1000.
+4. **NUTS chooses $L$, not $M$.** Tick *NUTS* and run 1000 iterations with $M=I$ and $\epsilon=0.2$: the trees stop after about 11 steps, because the fast oscillation across the narrow direction makes the ends turn back long before the trajectory has crossed the ellipse, and successive draws stay correlated (lag-1 autocorrelation about 0.65). Press *Set M = $\Sigma^{-1}$* and set $\epsilon=1$: about 3 steps per iteration now give nearly independent draws.
+5. **A badly chosen mass matrix.** Keep $\lambda_1$ and $\lambda_2$ from step 3 but change $\alpha$ from 45 to 135 degrees. This is worse than $M=I$: the stability limit drops to about 0.32 and the condition number rises above 1000.
 
 :::: {.callout-note collapse="true" title="R source for this app"}
 
@@ -326,7 +422,64 @@ propose <- function(s, theta, z, u, eps, L) {
     tr$dH <- dH
     tr$prob <- if (is.finite(dH)) min(1, exp(-dH)) else 0
     tr$accept <- u < tr$prob
+    tr$i0 <- 1; tr$i1 <- if (tr$accept) L + 1 else 1; tr$iend <- L + 1
+    tr$keep <- rep(TRUE, L + 1)
     tr
+}
+
+## one NUTS iteration (Hoffman and Gelman 2014, Algorithm 3). The trajectory doubles
+## in a random direction (dirs = +-1) until its two ends make a U-turn, i.e. stop
+## moving apart in the metric of M, (theta+ - theta-)' p < 0 at either end; or a
+## sub-trajectory of the new half makes one; or the energy diverges. Only states
+## with exp(-H) above the slice level u exp(-H_start) are candidates. After each
+## valid doubling the current choice moves to a uniformly drawn candidate of the new
+## half with probability min(1, n_new / n_old) (us holds the uniforms), which
+## favours states far from the start. A new half that fails is left out.
+nuts <- function(s, theta, z, u, dirs, us, eps, maxdepth = 10) {
+    p <- drop(s$R %*% (sqrt(s$l) * z))
+    Hf <- function(th, mom) 0.5 * rowSums((th %*% s$Sinv) * th) + 0.5 * rowSums((mom %*% s$Minv) * mom)
+    uturn <- function(thm, pm, thp, pp) { d <- thp - thm; sum(d * pm) < 0 || sum(d * pp) < 0 }
+    TH <- matrix(theta, 1); P <- matrix(p, 1); keep <- TRUE; i0 <- 1; i1 <- 1; ncand <- 1
+    H0 <- Hf(TH, P); logu <- -H0 + log(u); reason <- "maximum depth"; depth <- maxdepth
+    for (j in seq_len(maxdepth) - 1) {
+        v <- dirs[j + 1]; n <- 2^j; k <- if (v > 0) nrow(TH) else 1
+        th <- TH[k, ]; mom <- P[k, ]
+        nT <- nP <- matrix(NA_real_, n, 2)
+        for (i in seq_len(n)) {
+            mom <- mom - v * eps / 2 * drop(s$Sinv %*% th)
+            th <- th + v * eps * drop(s$Minv %*% mom)
+            mom <- mom - v * eps / 2 * drop(s$Sinv %*% th)
+            nT[i, ] <- th; nP[i, ] <- mom
+        }
+        if (v < 0) { nT <- nT[n:1, , drop = FALSE]; nP <- nP[n:1, , drop = FALSE] }   # time order
+        Hn <- Hf(nT, nP)
+        div <- any(!is.finite(Hn)) || any(Hn - H0 > 1000)
+        bad <- div; size <- 2
+        while (!bad && size <= n) {                    # U-turns inside the new half
+            for (b in seq(1, n, by = size)) {
+                e <- b + size - 1
+                if (uturn(nT[b, ], nP[b, ], nT[e, ], nP[e, ])) { bad <- TRUE; break }
+            }
+            size <- 2 * size
+        }
+        if (v < 0) { i0 <- i0 + n; i1 <- i1 + n }
+        if (!bad) {                                    # progressive choice of the next state
+            cn <- which(is.finite(Hn) & -Hn >= logu)
+            if (length(cn) && us[2 * j + 1] < min(1, length(cn) / ncand)) {
+                pick <- cn[max(1, ceiling(us[2 * j + 2] * length(cn)))]
+                i1 <- if (v > 0) nrow(TH) + pick else pick
+            }
+            ncand <- ncand + length(cn)
+        }
+        if (v > 0) { TH <- rbind(TH, nT); P <- rbind(P, nP); keep <- c(keep, rep(!bad, n)) }
+        else { TH <- rbind(nT, TH); P <- rbind(nP, P); keep <- c(rep(!bad, n), keep) }
+        if (bad) { reason <- if (div) "divergence" else "U-turn inside the new half"; depth <- j + 1; break }
+        if (uturn(TH[1, ], P[1, ], TH[nrow(TH), ], P[nrow(P), ])) { reason <- "U-turn"; depth <- j + 1; break }
+    }
+    H <- Hf(TH, P); U <- 0.5 * rowSums((TH %*% s$Sinv) * TH)
+    list(theta = TH, p = P, U = U, K = H - U, H = H, i0 = i0, i1 = i1, iend = i1, keep = keep,
+         depth = depth, reason = reason, ncand = ncand, nsteps = nrow(TH) - 1,
+         accept = i1 != i0, dH = H[i1] - H0)
 }
 
 ## contour ellipses of N(0, V) at 1, 2 and 3 "standard deviations"
@@ -357,7 +510,9 @@ ui <- fluidPage(
             actionButton("nxt", "Leapfrog", class = "btn-primary"),
             div(style = "display:inline-block;width:90px;vertical-align:middle;margin:0 4px 0 12px",
                 numericInput("n_iter", NULL, 100, min = 1, max = 10000, step = 100)),
-            actionButton("run", "Run iterations")
+            actionButton("run", "Run iterations"),
+            div(style = "display:inline-block;vertical-align:middle;margin-left:12px",
+                checkboxInput("nuts", tags$b("NUTS"), FALSE))
         )
     ),
     fluidRow(
@@ -365,26 +520,36 @@ ui <- fluidPage(
         column(4, plotOutput("p_plot", height = "400px")),
         column(4, plotOutput("energy_plot", height = "400px"))
     ),
-    verbatimTextOutput("info")
+    verbatimTextOutput("info"),
+    ## grey out the L slider while NUTS chooses the trajectory length
+    tags$script(HTML("Shiny.addCustomMessageHandler('disableL', function(d) {
+        var sl = $('#L').data('ionRangeSlider'); if (sl) sl.update({disable: d}); });"))
 )
 
 server <- function(input, output, session) {
     rv <- reactiveValues(theta = theta_start, z = c(1.0, -0.6), u = 0.5,
+                         dirs = c(1, -1, 1, 1, -1, 1, -1, -1, 1, 1), u2 = rep(0.5, 20),
                          chain = matrix(numeric(0), 0, 2), n = 0, acc = 0)
 
     s <- reactive(setup(input$rho, input$l1, input$l2, input$alpha))
-    traj <- reactive(propose(s(), rv$theta, rv$z, rv$u, input$eps, input$L))
+    step1 <- function(st, theta, z, u, dirs, u2)
+        if (isTRUE(input$nuts)) nuts(st, theta, z, u, dirs, u2, input$eps)
+        else propose(st, theta, z, u, input$eps, input$L)
+    traj <- reactive(step1(s(), rv$theta, rv$z, rv$u, rv$dirs, rv$u2))
 
     clear_chain <- function() { rv$chain <- matrix(numeric(0), 0, 2); rv$n <- 0; rv$acc <- 0 }
     ## draws made with different settings are not mixed together
-    observeEvent(list(input$rho, input$eps, input$L, input$l1, input$l2, input$alpha),
+    observeEvent(list(input$rho, input$eps, input$L, input$l1, input$l2, input$alpha, input$nuts),
                  clear_chain(), ignoreInit = TRUE)
+    observeEvent(input$nuts, session$sendCustomMessage("disableL", isTRUE(input$nuts)))
 
-    new_draws <- function() { rv$z <- rnorm(2); rv$u <- runif(1) }
+    new_draws <- function() {
+        rv$z <- rnorm(2); rv$u <- runif(1); rv$dirs <- sample(c(-1, 1), 10, TRUE); rv$u2 <- runif(20)
+    }
 
     observeEvent(input$nxt, {
         tr <- traj()
-        if (tr$accept) rv$theta <- tr$theta[input$L + 1, ]
+        rv$theta <- tr$theta[tr$i1, ]
         rv$chain <- rbind(rv$chain, rv$theta)
         rv$n <- rv$n + 1; rv$acc <- rv$acc + tr$accept
         new_draws()
@@ -392,15 +557,15 @@ server <- function(input, output, session) {
     observeEvent(input$run, {
         req(is.numeric(input$n_iter), !is.na(input$n_iter))
         N <- max(1, min(10000, round(input$n_iter)))
-        st <- s(); theta <- rv$theta; z <- rv$z; u <- rv$u; acc <- 0
+        st <- s(); theta <- rv$theta; z <- rv$z; u <- rv$u; dirs <- rv$dirs; u2 <- rv$u2; acc <- 0
         out <- matrix(NA_real_, N, 2)
         for (i in seq_len(N)) {
-            tr <- propose(st, theta, z, u, input$eps, input$L)
-            if (tr$accept) { theta <- tr$theta[input$L + 1, ]; acc <- acc + 1 }
+            tr <- step1(st, theta, z, u, dirs, u2)
+            theta <- tr$theta[tr$i1, ]; acc <- acc + tr$accept
             out[i, ] <- theta
-            z <- rnorm(2); u <- runif(1)
+            z <- rnorm(2); u <- runif(1); dirs <- sample(c(-1, 1), 10, TRUE); u2 <- runif(20)
         }
-        rv$theta <- theta; rv$z <- z; rv$u <- u
+        rv$theta <- theta; rv$z <- z; rv$u <- u; rv$dirs <- dirs; rv$u2 <- u2
         rv$chain <- rbind(rv$chain, out); rv$n <- rv$n + N; rv$acc <- rv$acc + acc
     })
     observeEvent(input$newp, new_draws())
@@ -418,20 +583,30 @@ server <- function(input, output, session) {
     })
 
     output$theta_plot <- renderPlot({
-        st <- s(); tr <- traj(); L <- nrow(tr$theta) - 1
+        st <- s(); tr <- traj(); nu <- isTRUE(input$nuts)
         par(mar = c(4, 4, 2.5, 1), pty = "s")
         plot(NA, xlim = c(-3.5, 3.5), ylim = c(-3.5, 3.5), xlab = expression(theta[1]),
              ylab = expression(theta[2]), main = expression("Position " * theta * ": target and trajectory"))
         ellipses(st$Sigma, "gray65")
         if (nrow(rv$chain)) points(rv$chain, pch = 19, cex = 0.5, col = adjustcolor("black", 0.35))
         lines(tr$theta, col = "steelblue", lwd = 1.5)
-        points(tr$theta, pch = 19, cex = 0.6, col = "steelblue")
-        points(tr$theta[L + 1, 1], tr$theta[L + 1, 2], pch = 23, cex = 2,
-               bg = if (tr$accept) "forestgreen" else "darkorange")
-        points(tr$theta[1, 1], tr$theta[1, 2], pch = 21, cex = 1.8, bg = "firebrick")
-        legend("topleft", c("start", "proposal: accepted", "proposal: rejected", "chain draws"),
-               pch = c(21, 23, 23, 19), pt.bg = c("firebrick", "forestgreen", "darkorange", NA),
-               col = c("black", "black", "black", "gray50"), bty = "n", cex = 0.9)
+        points(tr$theta, pch = 19, cex = 0.6, col = ifelse(tr$keep, "steelblue", "gray60"))
+        if (nu) {
+            ends <- tr$theta[c(1, nrow(tr$theta)), ]
+            points(ends, pch = 24, cex = 1.4, bg = "gold")
+            points(tr$theta[tr$i1, 1], tr$theta[tr$i1, 2], pch = 23, cex = 2, bg = "forestgreen")
+        } else {
+            points(tr$theta[tr$iend, 1], tr$theta[tr$iend, 2], pch = 23, cex = 2,
+                   bg = if (tr$accept) "forestgreen" else "darkorange")
+        }
+        points(tr$theta[tr$i0, 1], tr$theta[tr$i0, 2], pch = 21, cex = 1.8, bg = "firebrick")
+        if (nu) legend("topleft", c("start", "ends of the trajectory", "next state (drawn)",
+                                   "left out (U-turn inside)", "chain draws"),
+                       pch = c(21, 24, 23, 19, 19), pt.bg = c("firebrick", "gold", "forestgreen", NA, NA),
+                       col = c("black", "black", "black", "gray60", "gray50"), bty = "n", cex = 0.9)
+        else legend("topleft", c("start", "proposal: accepted", "proposal: rejected", "chain draws"),
+                    pch = c(21, 23, 23, 19), pt.bg = c("firebrick", "forestgreen", "darkorange", NA),
+                    col = c("black", "black", "black", "gray50"), bty = "n", cex = 0.9)
         ## diagnostics of the chain draws: target is mean 0, sd 1 for each coordinate.
         ## The Shapiro-Wilk statistic W (1 for a perfectly normal sample) is shown rather
         ## than its p-value, which assumes independent draws
@@ -449,7 +624,7 @@ server <- function(input, output, session) {
     })
 
     output$p_plot <- renderPlot({
-        st <- s(); tr <- traj(); L <- nrow(tr$p) - 1
+        st <- s(); tr <- traj()
         big <- max(abs(tr$p[is.finite(tr$p)]))
         lim <- max(3.2 * sqrt(max(diag(st$M))), min(1.1 * big, 15 * sqrt(max(st$l))))
         par(mar = c(4, 4, 2.5, 1), pty = "s")
@@ -458,12 +633,12 @@ server <- function(input, output, session) {
         ellipses(st$M, "gray65")
         lines(tr$p, col = "darkorange3", lwd = 1.5)
         points(tr$p, pch = 19, cex = 0.6, col = "darkorange3")
-        points(tr$p[L + 1, 1], tr$p[L + 1, 2], pch = 23, cex = 2, bg = "white")
-        points(tr$p[1, 1], tr$p[1, 2], pch = 21, cex = 1.8, bg = "firebrick")
+        points(tr$p[tr$iend, 1], tr$p[tr$iend, 2], pch = 23, cex = 2, bg = "white")
+        points(tr$p[tr$i0, 1], tr$p[tr$i0, 2], pch = 21, cex = 1.8, bg = "firebrick")
     })
 
     output$energy_plot <- renderPlot({
-        tr <- traj(); l <- seq_along(tr$H) - 1
+        tr <- traj(); l <- seq_along(tr$H) - tr$i0
         E <- cbind(tr$H, tr$U, tr$K); E[!is.finite(E)] <- NA
         layout(matrix(1:2), heights = c(1.7, 1))
         par(mar = c(1.5, 4, 2.5, 1))
@@ -472,17 +647,31 @@ server <- function(input, output, session) {
                 main = "Energies along the trajectory")
         legend("top", c("H = U + K", "potential U", "kinetic K"), horiz = TRUE, bty = "n",
                lwd = c(3, 2, 2), col = c("black", "steelblue", "darkorange3"), cex = 0.95)
+        abline(v = c(0, tr$i1 - tr$i0), lty = c(1, 2), col = c("firebrick", "forestgreen"))
         par(mar = c(4, 4, 0.5, 1))
-        d <- E[, 1] - E[1, 1]
+        d <- E[, 1] - E[tr$i0, 1]
         plot(l, d, type = "l", lwd = 2, ylim = range(c(d, -0.1, 0.1), na.rm = TRUE),
-             xlab = "leapfrog step", ylab = "H - H(start)")
+             xlab = if (isTRUE(input$nuts)) "leapfrog step (negative: backward in time)" else "leapfrog step",
+             ylab = "H - H(start)")
         abline(h = 0, lty = 2, col = "gray50")
+        abline(v = c(0, tr$i1 - tr$i0), lty = c(1, 2), col = c("firebrick", "forestgreen"))
     })
 
     output$info <- renderText({
         st <- s(); tr <- traj()
         ev <- Re(eigen(st$Minv %*% st$Sinv, only.values = TRUE)$values)   # squared frequencies
         eps_max <- 2 / sqrt(max(ev))
+        if (isTRUE(input$nuts)) return(sprintf(paste0(
+            "NUTS: tree depth %d, %d leapfrog steps (%d backward, %d forward), stopped by %s\n",
+            "Next state: step %+d, drawn from %d states inside the slice;  its H - H(start) = %s\n",
+            "Chain with these settings: %d iterations, moved in %s of them\n",
+            "Leapfrog is stable only if epsilon < %.3f%s;  condition number after preconditioning by M = %.1f;  ",
+            "trajectory length epsilon x steps = %.2f"),
+            as.integer(tr$depth), as.integer(tr$nsteps), as.integer(tr$i0 - 1), as.integer(tr$nsteps - tr$i0 + 1),
+            tr$reason, as.integer(tr$i1 - tr$i0), as.integer(tr$ncand), formatC(tr$dH, digits = 3, format = "g"),
+            as.integer(rv$n), if (rv$n) sprintf("%.2f", rv$acc / rv$n) else "-",
+            eps_max, if (input$eps >= eps_max) "  (UNSTABLE now)" else "",
+            max(ev) / min(ev), input$eps * tr$nsteps))
         sprintf(paste0(
             "This trajectory: H(end) - H(start) = %s,  acceptance probability = %.3f  ->  %s\n",
             "Chain with these settings: %d iterations, acceptance rate %s\n",
