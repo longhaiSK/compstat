@@ -13,6 +13,10 @@
   
   /* PARAMETER: Mini (Collapsed) Sidebar Width */
   --quarto-sidebar-mini-width: 65px;
+
+  /* PARAMETER: Largest width of an image (a figure stays this size when the
+     view menu's Page width is Full width) */
+  --image-max-width: 800px;
 }
 
 /* =========================================
@@ -79,7 +83,10 @@ h2.anchored, h3.anchored, h4.anchored, h5.anchored, h6.anchored {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-h2 .header-section-number, h3 .header-section-number { flex: 0 0 auto; }
+/* the section number never shrinks or breaks, at any heading level */
+.anchored > .header-section-number { flex: 0 0 auto; }
+/* the heading text (one span, merge-toc.js) shrinks and wraps as a line */
+.anchored > .header-text { flex: 0 1 auto; min-width: 0; }
 h2.anchored .anchorjs-link, h3.anchored .anchorjs-link { margin-left: auto; flex: 0 0 auto; }
 
 /* Header text is left-aligned everywhere.  Without this, headings inherit
@@ -119,13 +126,22 @@ h1, h2, h3, h4, h5, h6,
   font-weight: normal;
 }
 
+/* a chapter list (::: {.chapter-list}, e.g. on the landing page) numbers its
+   chapters 1. 2. and its appendices A. B. instead */
+#quarto-content .chapter-list ol > li::marker {
+  content: counter(list-item) ". ";
+}
+#quarto-content .chapter-list ol[type="A"] > li::marker {
+  content: counter(list-item, upper-alpha) ". ";
+}
+
 /* =========================================
    5. IMAGES & RESPONSIVENESS
    ========================================= */
 main img:not(.logo),
 .contents img:not(.logo),
 #main img:not(.logo) {
-  max-width: 100% !important;
+  max-width: min(100%, var(--image-max-width, 800px)) !important;
   width: 90% !important;
   height: auto;
   margin: 1em auto;
@@ -364,6 +380,10 @@ ul.injected-page-toc a.toc-active {
     padding-top: 2rem !important;
     padding-bottom: 4rem !important;
   }
+  /* view menu, Page width: Full width (merge-toc.js sets the class) */
+  html.reading-full-width main.content {
+    max-width: none !important;
+  }
 
   /* Desktop sidebar fixed positioning */
   #quarto-sidebar {
@@ -517,9 +537,10 @@ ul.injected-page-toc a.toc-active {
 
 
 /* =========================================
-   14. READING SETTINGS BAR (font size, font family, background)
+   14. READING SETTINGS BAR (text size, page width, font family, background)
    The bar is added at the top of each chapter by merge-toc.js; the choices
-   set --reading-scale, --reading-font, --background and --textcolor.
+   set --reading-scale, --reading-font, --background, --textcolor and the
+   html.reading-full-width class.
    ========================================= */
 #reading-settings {
   display: flex;
@@ -557,7 +578,6 @@ ul.injected-page-toc a.toc-active {
 }
 #reading-settings button:hover,
 #reading-settings select:hover { border-color: #007bff; color: #007bff; }
-#reading-settings .rs-size-value { min-width: 3.2em; text-align: center; }
 #reading-settings .rs-swatch {
   width: 20px;
   height: 20px;
@@ -572,6 +592,11 @@ html.has-reading-font main.content :is(h1, h2, h3, h4, h5, h6, p, li, td, th, ca
                                        figcaption, blockquote, dt, dd, .callout-body,
                                        .header-section-number) {
   font-family: var(--reading-font) !important;
+}
+
+/* below 992px the text already fills the screen, so Page width has nothing to change */
+@media (max-width: 991.98px) {
+  #reading-settings .rs-width { display: none !important; }
 }
 
 @media print {
@@ -751,8 +776,8 @@ body.settings-open #reading-settings { display: flex; }
 }
 
 #quarto-sidebar .sidebar-header { display: none !important; }
-#tb-github { padding: 0 8px; }
-#tb-github i { font-size: 18px; }
+#topbar .tb-tool { padding: 0 8px; }
+#topbar .tb-tool i { font-size: 18px; }
 
 
 /* =========================================
@@ -769,7 +794,7 @@ body.settings-open #reading-settings { display: flex; }
 }
 #topbar .tb-glyph { font-size: calc(18px * var(--topbar-scale)); }
 #topbar .tb-label { font-size: calc(13px * var(--topbar-scale)); }
-#tb-github i { font-size: calc(18px * var(--topbar-scale)); }
+#topbar .tb-tool i { font-size: calc(18px * var(--topbar-scale)); }
 #tb-book { font-size: calc(15px * var(--topbar-scale)); margin: 0 calc(8px * var(--topbar-scale)); padding-left: calc(12px * var(--topbar-scale)); }
 
 /* the chapter selector: the current chapter's name, with a drop-down arrow */
@@ -965,4 +990,54 @@ body.sidebar-closed #custom-sidebar-toggle .sb-icon-closed { display: inline; }
   #quarto-sidebar .sidebar-menu-container > ul > li.sidebar-item .sidebar-item-container { display: none !important; }
   #sidebar-collapse-row { display: none !important; }
   .toc-num { margin-right: 0.4em; }
+}
+
+
+/* =========================================
+   WIDE EQUATIONS, TABLES AND FORMULAS
+   Anything wider than the text column scrolls sideways on its own instead of
+   widening the whole page (on a phone that made the page zoom out).
+   ========================================= */
+/* a display equation: MathJax keeps its own width (a numbered equation has a
+   min-width that fits the number), and the span around it scrolls */
+#quarto-document-content .math.display {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+/* a table not already in a scrolling box: merge-toc.js wraps it in this */
+#quarto-document-content .table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+/* R's paged tables measure their text with a hidden, absolutely placed table on
+   one line; at a large text size it sticks out past a phone's edge, so the paged
+   table's own scrolling box has to hold (and clip) it */
+#quarto-document-content .pagedtable { position: relative; }
+/* a word longer than the line (at a large text size on a phone) breaks instead of
+   widening the page; a heading word breaks even inside a shrinking flex item */
+#quarto-document-content { overflow-wrap: break-word; }
+#quarto-document-content :is(h1, h2, h3, h4, h5, h6),
+#quarto-document-content :is(h1, h2, h3, h4, h5, h6) code {
+  overflow-wrap: anywhere;
+}
+#quarto-document-content :is(h1, h2, h3, h4, h5, h6) code { white-space: pre-wrap; }
+/* the title block's Author / Affiliation / Published grid: on a phone its two
+   columns may shrink, and a word too long for one (at a large text size) breaks */
+@media (max-width: 575.98px) {
+  #title-block-header :is(.quarto-title-meta, .quarto-title-meta-author) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  #title-block-header :is(.quarto-title-meta-heading, .quarto-title-meta-contents) {
+    overflow-wrap: anywhere;
+  }
+}
+/* an inline formula wider than its paragraph: num_eq.js marks it, and it gets a
+   line of its own that scrolls */
+#quarto-document-content .math.inline.math-wide {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
 }

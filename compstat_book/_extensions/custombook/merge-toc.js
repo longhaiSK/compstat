@@ -244,7 +244,7 @@ document.addEventListener("DOMContentLoaded", function() {
   }
 
 
-  // --- PART F: READING SETTINGS (font size, font family, background) ---
+  // --- PART F: READING SETTINGS (text size, page width, font family, background) ---
   function createReadingSettings() {
     if (document.getElementById('reading-settings')) return;
     const main = document.querySelector('main.content');
@@ -265,19 +265,27 @@ document.addEventListener("DOMContentLoaded", function() {
       ['Green',  '#e3f1e3', '#16241a'],
       ['Blue',   '#e6eef8', '#14202e']
     ];
-    let state = { scale: 1, font: 'default', bg: 0 };
+    // text size: 100% to 200% in steps of 10%
+    const SCALES = [];
+    for (let p = 100; p <= 200; p += 10) SCALES.push(p);
+    const WIDTHS = { 'normal': 'Normal', 'full': 'Full width' };
+    const DEFAULTS = { scale: 1, font: 'default', bg: 0, width: 'normal' };
+    let state = Object.assign({}, DEFAULTS);
     try { Object.assign(state, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { /* ignore */ }
 
     function apply() {
-      state.scale = Math.max(0.7, Math.min(1.8, Math.round(state.scale * 10) / 10));
+      state.scale = Math.max(1, Math.min(2, Math.round(Number(state.scale) * 10) / 10 || 1));
+      if (!WIDTHS[state.width]) state.width = 'normal';
       root.style.setProperty('--reading-scale', state.scale);
+      root.classList.toggle('reading-full-width', state.width === 'full');
       const f = FONTS[state.font] || FONTS['default'];
       root.classList.toggle('has-reading-font', !!f[1]);
       root.style.setProperty('--reading-font', f[1] || 'inherit');
       const b = BACKGROUNDS[state.bg] || BACKGROUNDS[0];
       root.style.setProperty('--background', b[1]);
       root.style.setProperty('--textcolor', b[2]);
-      value.textContent = Math.round(state.scale * 100) + '%';
+      sizeSel.value = String(Math.round(state.scale * 100));
+      widthSel.value = state.width;
       fontSel.value = state.font;
       swatches.forEach((s, i) => s.classList.toggle('selected', i === state.bg));
       try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
@@ -300,21 +308,30 @@ document.addEventListener("DOMContentLoaded", function() {
       return b;
     }
 
-    const gSize = group('Font size');
-    button(gSize, 'A−', 'Smaller text', () => { state.scale -= 0.1; apply(); });
-    const value = button(gSize, '100%', 'Reset the text size', () => { state.scale = 1; apply(); });
-    value.classList.add('rs-size-value');
-    button(gSize, 'A+', 'Larger text', () => { state.scale += 0.1; apply(); });
+    function select(parent, options, title, onchange) {
+      const sel = document.createElement('select');
+      sel.title = title;
+      options.forEach(([v, text]) => {
+        const o = document.createElement('option');
+        o.value = v; o.textContent = text;
+        sel.appendChild(o);
+      });
+      sel.addEventListener('change', () => onchange(sel.value));
+      parent.appendChild(sel);
+      return sel;
+    }
 
-    const gFont = group('Font family');
-    const fontSel = document.createElement('select');
-    Object.keys(FONTS).forEach(k => {
-      const o = document.createElement('option');
-      o.value = k; o.textContent = FONTS[k][0];
-      fontSel.appendChild(o);
-    });
-    fontSel.addEventListener('change', () => { state.font = fontSel.value; apply(); });
-    gFont.appendChild(fontSel);
+    const sizeSel = select(group('Text size'), SCALES.map(p => [String(p), p + '%']),
+      'Text size', v => { state.scale = Number(v) / 100; apply(); });
+
+    const gWidth = group('Page width');
+    gWidth.classList.add('rs-width');
+    const widthSel = select(gWidth, Object.keys(WIDTHS).map(k => [k, WIDTHS[k]]),
+      'Normal: a column of easy-to-read width; Full width: the text fills the window',
+      v => { state.width = v; apply(); });
+
+    const fontSel = select(group('Font family'), Object.keys(FONTS).map(k => [k, FONTS[k][0]]),
+      'Font family', v => { state.font = v; apply(); });
 
     const gBg = group('Background colour');
     const swatches = BACKGROUNDS.map((b, i) => {
@@ -323,8 +340,8 @@ document.addEventListener("DOMContentLoaded", function() {
       s.style.backgroundColor = b[1];
       return s;
     });
-    button(gBg, 'Reset', 'Back to the default size, font and background', () => {
-      state = { scale: 1, font: 'default', bg: 0 }; apply();
+    button(gBg, 'Reset', 'Back to the default size, width, font and background', () => {
+      state = Object.assign({}, DEFAULTS); apply();
     });
 
     document.body.appendChild(bar);
@@ -383,7 +400,7 @@ document.addEventListener("DOMContentLoaded", function() {
     }
 
 
-    const gear = iconButton('tb-settings', '<span class="tb-glyph"><i class="bi bi-eye"></i></span>', 'Reading settings: font size, font family and background');
+    const gear = iconButton('tb-settings', '<span class="tb-glyph"><i class="bi bi-eye"></i></span>', 'Reading settings: text size, page width, font and background');
 
     // book title: the link the sidebar header used to show
     const bookLink = document.querySelector('#quarto-sidebar .sidebar-title a');
@@ -425,14 +442,33 @@ document.addEventListener("DOMContentLoaded", function() {
     }
     bar.appendChild(book);
     bar.appendChild(spacer);
-    // the source-code link of the sidebar header moves to the bar, left of the settings
-    const gh = document.querySelector('#quarto-sidebar .sidebar-tools-main a');
-    if (gh) {
-      const g = gh.cloneNode(true);
-      g.id = 'tb-github'; g.className = 'tb-btn';
-      bar.appendChild(g);
+    // house button, when _quarto.yml has a `home` field (deps.lua puts it in <meta> tags)
+    const homeMeta = n => {
+      const m = document.querySelector('meta[name="custombook-home-' + n + '"]');
+      return m ? m.getAttribute('content') : '';
+    };
+    const homeHref = homeMeta('href');
+    if (homeHref) {
+      const home = document.createElement('a');
+      home.id = 'tb-home';
+      home.className = 'tb-btn tb-tool';
+      home.href = homeHref;
+      home.title = homeMeta('text') || 'Home';
+      home.setAttribute('aria-label', home.title);
+      const icon = document.createElement('i');
+      icon.className = 'bi bi-' + (homeMeta('icon') || 'house');
+      home.appendChild(icon);
+      bar.appendChild(home);
     }
-    // the book search box moves from the sidebar to the bar, left of the GitHub link
+    // the tool links of the sidebar header (book: sidebar: tools in _quarto.yml, e.g. the
+    // source code from repo-url) move to the bar, left of the settings
+    document.querySelectorAll('#quarto-sidebar .sidebar-tools-main a').forEach(a => {
+      const g = a.cloneNode(true);
+      g.className = 'tb-btn tb-tool';
+      if (a.querySelector('.bi-github')) g.id = 'tb-github';
+      bar.appendChild(g);
+    });
+    // the book search box moves from the sidebar to the bar, right of the tool links
     const search = document.getElementById('quarto-search');
     if (search) {
       const holder = document.createElement('div');
@@ -454,8 +490,7 @@ document.addEventListener("DOMContentLoaded", function() {
         if (!e.target.closest('#tb-search, .aa-Panel')) closeSearch();
       });
       document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSearch(); });
-      const ghEl = document.getElementById('tb-github');
-      bar.insertBefore(holder, ghEl || null);
+      bar.appendChild(holder);
     }
     bar.appendChild(gear);
     document.body.insertAdjacentElement('afterbegin', bar);
@@ -491,6 +526,41 @@ document.addEventListener("DOMContentLoaded", function() {
     body.classList.add('has-topbar');
   }
 
+  // --- PART H: WIDE TABLES ---
+  // a table that is not already inside a scrolling box (gt tables are) is wrapped in
+  // one (.table-scroll in bookstyles.css), so a wide table scrolls sideways instead
+  // of widening the page; a wrapped table is skipped the next time
+  function wrapWideTables() {
+    const content = document.getElementById('quarto-document-content');
+    if (!content) return;
+    content.querySelectorAll('table').forEach(t => {
+      for (let p = t.parentElement; p && p !== content; p = p.parentElement) {
+        if (getComputedStyle(p).overflowX !== 'visible') return;
+      }
+      const box = document.createElement('div');
+      box.className = 'table-scroll';
+      t.parentNode.insertBefore(box, t);
+      box.appendChild(t);
+    });
+  }
+
+  // --- PART I: HEADING TEXT ---
+  // a numbered heading is a flex row (bookstyles.css): number, text, anchor link. Its
+  // text is wrapped in one span, or else each piece of it (plain text, code, math)
+  // would be a flex item of its own, squeezed side by side instead of wrapping as a line
+  function wrapHeadingText() {
+    document.querySelectorAll('#quarto-document-content :is(h2, h3, h4, h5, h6).anchored').forEach(h => {
+      if (h.querySelector(':scope > .header-text')) return;
+      const nodes = Array.from(h.childNodes).filter(n =>
+        !(n.nodeType === 1 && (n.classList.contains('header-section-number') || n.classList.contains('anchorjs-link'))));
+      if (!nodes.length) return;
+      const span = document.createElement('span');
+      span.className = 'header-text';
+      h.insertBefore(span, nodes[0]);
+      nodes.forEach(n => span.appendChild(n));
+    });
+  }
+
   // --- EXECUTION ---
   function run() {
     try { createSidebarToggle(); } catch(e) { console.error(e); }
@@ -499,6 +569,8 @@ document.addEventListener("DOMContentLoaded", function() {
     try { createTopBar(); } catch(e) { console.error(e); }
     try { formatChapters(); } catch(e) { console.error(e); }
     try { moveToc(); } catch(e) { console.error(e); }
+    try { wrapWideTables(); } catch(e) { console.error(e); }
+    try { wrapHeadingText(); } catch(e) { console.error(e); }
     document.querySelector('#quarto-sidebar .sidebar-menu-container')?.classList.add('loaded');
   }
 
